@@ -174,7 +174,20 @@
     .turn-info small { display: block; font-size: 12px; font-weight: 700; }
     .turn-info small.me { color: var(--me); }
     .turn-info small.opp { color: var(--opp); }
-    .mid { position: relative; z-index: 8; } /* 讓下拉選單蓋在面板上面 */
+    /* 讓下拉選單蓋在面板上面；紅方回合時朝向紅方（下拉選單也會往紅方那側展開） */
+    .mid { position: relative; z-index: 8; --rot: 0deg; transform: rotate(var(--rot)); }
+    .mid.flip { --rot: 180deg; }
+    /* 換方向的效果：先壓扁成一條線，在看不到的瞬間換方向，再展開（不會整條大迴轉） */
+    .mid.fold-out { animation: midFoldOut .16s ease-in forwards; }
+    .mid.fold-in  { animation: midFoldIn .22s cubic-bezier(.2, 1.3, .4, 1); }
+    @keyframes midFoldOut {
+      from { transform: rotate(var(--rot)) scaleY(1); opacity: 1; }
+      to   { transform: rotate(var(--rot)) scaleY(0); opacity: .2; }
+    }
+    @keyframes midFoldIn {
+      from { transform: rotate(var(--rot)) scaleY(0); opacity: .2; }
+      to   { transform: rotate(var(--rot)) scaleY(1); opacity: 1; }
+    }
     /* 下拉選單：點「☰ 選單」展開，點選項或空白處收起 */
     .menu { position: relative; }
     .menu-btn { font-size: 15px; font-weight: 700; padding: 4px 14px; }
@@ -237,6 +250,7 @@
       white-space: nowrap; z-index: 40;
     }
     .toast.show { opacity: 1; }
+    .toast.flip { transform: translate(-50%, -50%) rotate(180deg); } /* 紅方回合的提示朝向紅方 */
 
     /* ===== 置中的彈窗（紀錄、擲骰、設定、重置確認共用）：點空白處關閉 ===== */
     .sheet-mask {
@@ -536,7 +550,7 @@
           <button type="button" role="menuitem" id="logBtn">📜 對局紀錄</button>
           <button type="button" role="menuitem" id="diceBtn">🎲 擲硬幣／骰子</button>
           <button type="button" role="menuitem" id="setupBtn">⚙ 對局設定</button>
-          <button type="button" role="menuitem" id="resetBtn" class="danger">⟲ 重置對局</button>
+          <button type="button" role="menuitem" id="resetBtn" class="danger">⟲ 重置全部</button>
         </div>
       </div>
     </div>
@@ -572,8 +586,8 @@
   <!-- 重置確認 -->
   <div class="sheet-mask" id="resetSheet">
     <div class="sheet">
-      <div class="sheet-head">重置對局？<button class="sheet-close" data-close>×</button></div>
-      <div class="confirm-text">目前的對局會結束，回到開局設定（會帶入這局的設定）。按錯了可以用「↶ 復原」救回。</div>
+      <div class="sheet-head">重置全部？<button class="sheet-close" data-close>×</button></div>
+      <div class="confirm-text">目前的對局會結束，誰先開始、雙方覺醒等級也會一起清空，要重新設定才能開局。<br>只想改設定的話請用「⚙ 對局設定」。按錯了可以用「↶ 復原」救回。</div>
       <div class="setup-actions">
         <button class="ctrl-btn" type="button" data-close>取消</button>
         <button class="ctrl-btn danger-fill" id="resetConfirm" type="button">重置</button>
@@ -825,12 +839,35 @@
       end.textContent = active ? '我做完了，結束回合 ▶' : `${NAME[other(key)]}的回合，請稍候`;
     }
 
+    // 中間列換方向：第一次直接設定；之後用「壓扁 → 換方向 → 展開」的效果
+    const midEl = document.querySelector('.mid');
+    let midTimer, midReady = false;
+    function setMidFacing(toOpp) {
+      const firstTime = !midReady;
+      midReady = true;
+      if (midEl.classList.contains('flip') === toOpp && !midEl.classList.contains('fold-out')) return;
+      clearTimeout(midTimer);
+      if (firstTime) { midEl.classList.toggle('flip', toOpp); return; } // 剛打開頁面：直接設定方向
+      setMenu(false); // 換方向時收起下拉選單
+      midEl.classList.remove('fold-in');
+      midEl.classList.add('fold-out');
+      midTimer = setTimeout(() => {
+        midEl.classList.toggle('flip', toOpp); // 壓成一條線時換方向，看不到轉的過程
+        midEl.classList.remove('fold-out');
+        void midEl.offsetWidth;
+        midEl.classList.add('fold-in');
+        midTimer = setTimeout(() => midEl.classList.remove('fold-in'), 240);
+      }, 160);
+    }
+
     function render() {
       PLAYERS.forEach(renderPanel);
       const act = activeOf();
       document.getElementById('turnText').textContent = `第 ${state.turn} 回合`;
       const who = document.getElementById('turnWho');
       who.textContent = state.started ? `輪到${NAME[act]}行動` : '尚未開始';
+      // 中間列朝向目前回合的玩家
+      setMidFacing(state.started && act === 'opp');
       who.className = act;
       // 手機狀態列顏色跟著上方（對方）面板
       document.querySelector('meta[name="theme-color"]').setAttribute('content', act === 'opp' ? '#3a1c20' : '#24262b');
@@ -964,12 +1001,13 @@
       openSetup();
     }
 
-    // 重置：先跳確認彈窗；確定後回到開局設定（沿用上一局的設定；按錯可以用「復原」救回來）
+    // 重置全部：先跳確認彈窗；確定後連設定一起清空，回到空白的開局設定（按錯可以用「復原」救回來）
+    // 只想改設定、不想全部重來，請用「對局設定」
     document.getElementById('resetBtn').addEventListener('click', () => openSheet('resetSheet'));
     document.getElementById('resetConfirm').addEventListener('click', () => {
       closeSheet('resetSheet');
       remember();
-      prepareGame(currentSettings());
+      prepareGame({});
     });
 
     // ===== 下拉選單 =====
@@ -1329,6 +1367,7 @@
     function showToast(text) {
       const t = document.getElementById('toast');
       t.textContent = text;
+      t.classList.toggle('flip', state.started && activeOf() === 'opp');
       t.classList.add('show');
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => t.classList.remove('show'), 1500);
