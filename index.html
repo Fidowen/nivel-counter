@@ -7,7 +7,7 @@
   <!-- 加到主畫面時以全螢幕開啟，並鎖定直向（manifest 裡設定） -->
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="theme-color" content="#111318">
+  <meta name="theme-color" content="#24262b">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -27,198 +27,193 @@
       touch-action: manipulation;     /* 取消雙擊縮放，點擊反應更快 */
     }
 
-    :root { --accent: #3b8cf0; --accent-text: #fff; } /* 主題色，依屬性由 JS 改變 */
+    /* 回合顏色：我方藍、對方紅、不是自己回合的一方灰白 */
+    :root { --me: #3b82f6; --opp: #e5484d; --idle: #9aa0aa; --accent: #3b82f6; --accent-text: #fff; }
 
-    /* 直向單欄版面：傷害（佔最多空間）→ 進度條 → 容量/資源 → 角色格子 → 底部按鈕 */
+    /* 雙人共用版面：上半部是對方（轉 180° 朝向對面），中間工具列，下半部是我方 */
     .app {
       height: 100dvh;
-      overflow-y: auto;      /* 極矮的螢幕放不下時可以捲動 */
       display: grid;
-      grid-template-rows: auto auto auto 1fr auto auto auto; /* 標題、對手傷害、格子、傷害、進度條、數值、按鈕 */
-      gap: 12px;
-      padding: calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 12px);
-      background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 22%, #121722), #121722 60%); /* 依屬性染色 */
-      transition: background .3s;
+      grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
     }
-    /* 傷害達到 10 時整個背景變紅 */
-    .app.lost { background: linear-gradient(180deg, #5a1414, #2a0b0b); }
+    .app > * { min-width: 0; }
 
-    .title-row {
+    /* ===== 玩家面板 ===== */
+    .panel {
+      --tint: var(--idle);
+      position: relative;
+      overflow: hidden;
       display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 15px;
-      opacity: .85;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px 14px calc(env(safe-area-inset-bottom) + 10px);
+      background: linear-gradient(180deg, color-mix(in srgb, var(--tint) 16%, #16181d), color-mix(in srgb, var(--tint) 30%, #16181d));
+      color: #e4e6ea;
+      transition: background .35s, box-shadow .35s;
     }
-    .turn { font-variant-numeric: tabular-nums; }
-    .title-left { display: flex; gap: 10px; align-items: center; }
-    /* 右上角的小工具按鈕（紀錄、擲骰） */
-    .tools { display: flex; gap: 8px; }
-    .tool-btn {
-      border: 1px solid #3a3f4b;
-      background: #1c1f27;
-      color: #ddd;
-      border-radius: 999px;
-      padding: 6px 12px;
-      font-size: 14px;
-      min-height: 40px;     /* 加大可點範圍 */
-      min-width: 40px;
+    /* 對方面板：轉 180° 讓坐在對面的人看是正的；轉過去後下緣在螢幕頂端，所以留頂端安全區 */
+    .panel.opp {
+      transform: rotate(180deg);
+      padding-bottom: calc(env(safe-area-inset-top) + 10px);
     }
-    .tool-btn:active { background: #2c303b; }
-    .app > * { min-width: 0; }  /* 防止內容把版面撐寬 */
-    .title-row { gap: 8px; }
-    .tools { flex: none; white-space: nowrap; }
-    .title-left { min-width: 0; white-space: nowrap; overflow: hidden; }
-    /* 窄螢幕：工具按鈕只留圖示 */
-    @media (max-width: 380px) {
-      .title-left, .tools { gap: 5px; }
-      .tools .tool-btn { padding: 5px 8px; font-size: 15px; min-height: 38px; min-width: 38px; }
-      .stats .stat { grid-template-columns: 38px minmax(0, 1fr) 38px; } /* 提高優先權，蓋過後面的一般設定 */
-      .stats .stat .label { font-size: 11px; }
-    }
-    @media (max-width: 480px) {
-      .tool-lbl { display: none; }
-      .attr-name { display: none; }          /* 屬性徽章只留圖示 */
-      .attr-badge { padding: 3px 5px; }
-      .tool-btn { padding: 6px 11px; font-size: 16px; }
-    }
-    .lost-text { color: #ffb3b3; font-weight: 700; font-size: 18px; }
+    .panel.active { color: #fff; box-shadow: inset 0 0 0 3px var(--tint); }
+    .panel.me.active  { --tint: var(--me); }
+    .panel.opp.active { --tint: var(--opp); }
+    /* 非回合方：整體降低飽和，呈灰白色調 */
+    .panel:not(.active) .value { color: #d3d6dc; }
 
-    /* ===== 傷害主區：左 −、中間大數字、右 ＋ ===== */
+    .p-head { display: flex; align-items: center; gap: 8px; font-size: 14px; min-height: 26px; }
+    .p-name { font-size: 17px; font-weight: 800; }
+    .p-name small { font-size: 12px; font-weight: 400; opacity: .7; margin-left: 4px; }
+    .panel.me .p-name  { color: #9cc2ff; }
+    .panel.opp .p-name { color: #ff9ea1; }
+    .p-order { font-size: 12px; padding: 2px 7px; border-radius: 6px; background: rgba(255,255,255,.12); }
+    .p-state { margin-left: auto; font-size: 13px; padding: 3px 10px; border-radius: 999px; background: rgba(255,255,255,.08); opacity: .8; }
+    .panel.active .p-state { background: var(--tint); color: #fff; font-weight: 700; opacity: 1; }
+    .panel.lost .p-state { background: #c43c3c; color: #fff; font-weight: 700; opacity: 1; }
+
+    /* 版面比例：傷害區約佔 1.6/3，等級＋容量一列，最底下結束回合 */
+    .damage { flex: 1.6 1 0; }
+    .stats  { flex: .85 1 0; }
+    .end-btn { flex: .55 1 0; }
+
+    /* 傷害主區：左 −、中間大數字、右 ＋ */
     .damage {
+      min-height: 64px;
       display: grid;
       grid-template-columns: 1fr 1.4fr 1fr;
       gap: 8px;
-      min-height: 96px;
     }
     .big-btn {
       border: none;
       border-radius: 18px;
-      font-size: 48px;
+      font-size: 42px;
       font-weight: 700;
       color: #fff;
       background: rgba(255,255,255,.08);
     }
     .big-btn:active { background: rgba(255,255,255,.22); transform: scale(.97); }
-    .big-btn.plus { background: rgba(255, 90, 90, .22); }
-    .big-btn.plus:active { background: rgba(255, 90, 90, .45); }
-    .damage-display {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-    }
-    .damage-value {
-      font-size: clamp(80px, 26vw, 150px);
+    .big-btn.plus { background: color-mix(in srgb, var(--tint) 35%, transparent); }
+    .big-btn.plus:active { background: color-mix(in srgb, var(--tint) 60%, transparent); }
+    .damage-display { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; }
+    .damage-display .value {
+      font-size: clamp(48px, 10dvh, 120px);
       font-weight: 800;
       line-height: 1;
       font-variant-numeric: tabular-nums;
     }
-    .damage-label { font-size: 14px; opacity: .7; margin-top: 6px; }
+    .damage-label { font-size: 13px; opacity: .7; margin-top: 4px; }
+    .panel.lost .damage-display .value { color: #ff8a8a; }
 
     /* 傷害進度條（10 格） */
     .pips { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
-    .pip { height: 10px; border-radius: 5px; background: rgba(255,255,255,.12); }
-    .pip.on { background: #ff5a5a; }
+    .pips i { height: 14px; border-radius: 5px; background: rgba(255,255,255,.12); }
+    /* 血條顏色對應陣營：藍方藍、紅方紅 */
+    .panel.me .pips i.on  { background: var(--me);  box-shadow: 0 0 8px color-mix(in srgb, var(--me) 60%, transparent); }
+    .panel.opp .pips i.on { background: var(--opp); box-shadow: 0 0 8px color-mix(in srgb, var(--opp) 60%, transparent); }
 
-    /* ===== 容量與資源 ===== */
-    .stats { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+    /* Leader 等級、剩餘容量：同一列各半，左右 −/＋ */
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-height: 64px; }
     .stat {
-      background: rgba(255,255,255,.06);
+      background: rgba(255,255,255,.07);
       border-radius: 14px;
-      padding: 8px;
+      padding: 6px;
       display: grid;
-      grid-template-columns: 44px minmax(0, 1fr) 44px; /* 中間文字太長時縮小而不是撐開 */
-      align-items: center;
+      grid-template-columns: 44px minmax(0, 1fr) 44px;
+      grid-template-rows: auto 1fr;
+      align-items: stretch;
+      gap: 4px;
       text-align: center;
     }
-    .stat .label { font-size: 12px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .stat .value { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    /* 名稱橫跨整格放上方，下方是 − 數值 ＋ */
+    .stat-mid { display: contents; }
+    .stat .label { grid-column: 1 / -1; grid-row: 1; font-size: 12px; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .stat .small-btn { grid-row: 2; }
+    .stat .value { grid-column: 2; grid-row: 2; align-self: center; }
+    .stat .value { font-size: clamp(26px, 5dvh, 40px); font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
     .small-btn {
-      height: 48px;
       border: none;
-      border-radius: 12px;
-      font-size: 26px;
+      border-radius: 10px;
+      font-size: 24px;
       font-weight: 700;
       color: #fff;
       background: rgba(255,255,255,.1);
     }
     .small-btn:active { background: rgba(255,255,255,.25); }
-    .stat.resource { grid-template-columns: 1fr; }   /* 資源自動計算，不需要按鈕 */
-    .stat.resource .value { color: #7fd3ff; }
-    /* 剩餘容量：橫跨兩欄，自動計算，不需要按鈕 */
-    .stat.remain { grid-column: 1 / -1; grid-template-columns: 1fr; padding: 10px 8px; }
-    .stat.remain .value { font-size: 40px; color: #ffd27a; }
-    .stat.remain .value small { font-size: 18px; opacity: .6; }
-    .stat.remain.over .value { color: #ff6b6b; }   /* 場上費用超過容量時變紅 */
-    .stat.remain.over .label { color: #ff9b9b; opacity: 1; }
-    /* 容量的計算公式說明 */
-    .formula { text-align: center; font-size: 13px; opacity: .7; margin-top: 6px; font-variant-numeric: tabular-nums; }
+    .small-btn.plus { background: color-mix(in srgb, var(--tint) 30%, transparent); }
 
-    /* ===== 單位區格子：上方切換部署權，中間記錄費用 ===== */
-    .slots-title { font-size: 13px; opacity: .7; margin: 10px 0 8px; } /* 上方多留空間，整塊往下移 */
-    .slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    .slot {
-      border: 2px solid #3d6b4f;
-      border-radius: 14px;
-      padding: 6px;
-      min-height: clamp(130px, 21dvh, 174px); /* 原始高度 ×2.25；矮螢幕自動縮小 */
-      background: rgba(60, 180, 110, .15);
-      color: #bff0d0;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      cursor: pointer;      /* 整個格子都可以點 */
+    /* 剩餘容量：標籤顯示容量上限；超過時變紅 */
+    .remain .value { color: #ffd27a; }
+    .remain.over .value { color: #ff6b6b; }
+    .remain.over .label { color: #ff9b9b; opacity: 1; }
+
+    .end-btn {
+      border: none; border-radius: 14px;
+      font-size: 18px; font-weight: 800;
+      color: #fff; background: var(--tint);
+      min-height: 48px;
     }
-    .slot:active { filter: brightness(1.15); }
-    /* 本回合已部署／升級：變灰 */
-    .slot.used { border-color: #555b66; background: rgba(255,255,255,.04); color: #8a8f99; }
-    .slot-status {
-      border: none;
-      border-radius: 10px;
-      padding: 7px 0;
-      font-size: clamp(12px, 3.5vw, 14px);
-      white-space: nowrap;
-      font-weight: 700;
-      background: rgba(60, 180, 110, .3);
-      color: #dfffe9;
-    }
-    .slot.used .slot-status { background: rgba(255,255,255,.1); color: #9aa0aa; }
-    .slot-cost {
-      flex: 1;
-      position: relative;
-      display: flex;
-      flex-direction: column;
+    .end-btn:active { filter: brightness(1.2); }
+    .end-btn:disabled { background: rgba(255,255,255,.06); color: #8a8f99; font-weight: 400; font-size: 14px; }
+    .end-btn:not(:disabled) { font-size: 16px; }
+    .formula { text-align: center; font-size: 11px; opacity: .6; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* ===== 中間工具列 ===== */
+    .mid {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
       align-items: center;
-      justify-content: center;
-      line-height: 1.1;
+      gap: 8px;
+      padding: 6px 10px;
+      background: #111318;
+      border-top: 1px solid #262a33;
+      border-bottom: 1px solid #262a33;
     }
-    .slot-cost .num { font-size: 34px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
-    .slot.used .slot-cost .num { color: #c9ccd2; }
-    .slot-cost .lbl { font-size: 11px; opacity: .75; }
-    .slot-cost.empty .num { opacity: .35; }
-    /* 單位被打倒時一鍵清空費用 */
-    .slot-clear {
-      position: absolute; top: 0; right: 0;
-      border: none; background: none;
-      color: #ff9b9b; font-size: 16px; padding: 6px 8px; /* 加大 ✕ 的可點範圍 */
-      margin: -4px -4px 0 0;
+    .turn-info { text-align: center; line-height: 1.15; white-space: nowrap; overflow: hidden; }
+    .turn-info b { font-size: 16px; font-variant-numeric: tabular-nums; }
+    .turn-info small { display: block; font-size: 12px; font-weight: 700; }
+    .turn-info small.me { color: var(--me); }
+    .turn-info small.opp { color: var(--opp); }
+    .mid { position: relative; z-index: 8; } /* 讓下拉選單蓋在面板上面 */
+    /* 下拉選單：點「☰ 選單」展開，點選項或空白處收起 */
+    .menu { position: relative; }
+    .menu-btn { font-size: 15px; font-weight: 700; padding: 4px 14px; }
+    .menu.open .menu-btn { background: #2c303b; border-color: #5a6070; }
+    .menu-list {
+      display: none;
+      position: absolute; right: 0; top: calc(100% + 6px);
+      min-width: 190px;
+      flex-direction: column;
+      padding: 6px;
+      background: #1f232c;
+      border: 1px solid #3a3f4b;
+      border-radius: 14px;
+      box-shadow: 0 12px 32px rgba(0,0,0,.55);
+      animation: menuIn .15s ease-out;
     }
-    .slot-cost.empty .slot-clear { display: none; }
-    .slot-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-    .slot-btns button {
-      height: 34px;
-      border: none;
-      border-radius: 8px;
-      background: rgba(255,255,255,.12);
-      color: #fff;
-      font-size: 20px;
-      font-weight: 700;
+    @keyframes menuIn { from { transform: translateY(-6px); opacity: 0; } }
+    .menu.open .menu-list { display: flex; }
+    .menu-list button {
+      border: none; background: none; color: #e4e6ea;
+      text-align: left; font-size: 16px;
+      padding: 12px 12px; border-radius: 10px;
     }
-    .slot-btns button:active, .slot-status:active { filter: brightness(1.4); }
+    .menu-list button:active { background: #2c303b; }
+    .menu-list button.danger { color: #ff9b9b; border-top: 1px solid #2c303b; border-radius: 0 0 10px 10px; }
+    .tool-btn {
+      border: 1px solid #3a3f4b;
+      background: #1c1f27;
+      color: #ddd;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 16px;
+      min-height: 40px;
+      min-width: 40px;
+    }
+    .tool-btn:active { background: #2c303b; }
+    .tool-btn.danger { color: #ff9b9b; }
 
-    /* ===== 底部按鈕列 ===== */
-    .bottom-bar { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 8px; }
+    /* ===== 共用按鈕（面板、結算畫面） ===== */
     .ctrl-btn {
       border: 1px solid #3a3f4b;
       background: #1c1f27;
@@ -229,40 +224,47 @@
     }
     .ctrl-btn:active { background: #2c303b; }
     .ctrl-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 700; }
-    .ctrl-btn.primary:active { background: #234db0; }
-    .ctrl-btn.danger { color: #ff9b9b; }
+    .ctrl-btn.primary:active { filter: brightness(.85); }
+    .ctrl-btn.danger-fill { background: #c43c3c; border-color: #c43c3c; color: #fff; font-weight: 700; }
 
     /* 短暫提示（例如「已重置」） */
     .toast {
-      position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 90px);
-      transform: translateX(-50%);
-      background: rgba(0,0,0,.8); color: #fff;
+      position: fixed; left: 50%; top: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(0,0,0,.85); color: #fff;
       padding: 8px 16px; border-radius: 999px; font-size: 14px;
       opacity: 0; transition: opacity .2s; pointer-events: none;
+      white-space: nowrap; z-index: 40;
     }
     .toast.show { opacity: 1; }
 
-    /* ===== 從底部滑出的面板（紀錄、擲骰共用） ===== */
+    /* ===== 置中的彈窗（紀錄、擲骰、設定、重置確認共用）：點空白處關閉 ===== */
     .sheet-mask {
       position: fixed; inset: 0;
-      background: rgba(0,0,0,.55);
+      background: rgba(0,0,0,.6);
       display: none;
-      align-items: flex-end;
+      align-items: center; justify-content: center;
+      padding: 16px;
       z-index: 10;
     }
     .sheet-mask.show { display: flex; }
     .sheet {
-      width: 100%;
-      max-height: 75dvh;
+      width: min(420px, 100%);
+      max-height: calc(100dvh - 32px);
+      overflow-y: auto;
       background: #1a1d25;
-      border-radius: 20px 20px 0 0;
-      padding: 16px 16px calc(env(safe-area-inset-bottom) + 16px);
+      border: 1px solid #2c303b;
+      border-radius: 20px;
+      padding: 18px 16px 16px;
       display: flex;
       flex-direction: column;
       gap: 12px;
-      animation: slideUp .2s ease-out;
+      box-shadow: 0 20px 50px rgba(0,0,0,.6);
+      animation: popIn .22s ease-out;
     }
-    @keyframes slideUp { from { transform: translateY(40px); opacity: 0; } }
+    @keyframes popIn { from { transform: scale(.92); opacity: 0; } }
+    .sheet-hint { text-align: center; font-size: 12px; opacity: .5; }
+    .confirm-text { font-size: 15px; line-height: 1.6; opacity: .85; }
     .sheet-head { display: flex; justify-content: space-between; align-items: center; font-size: 18px; font-weight: 700; }
     .sheet-close { border: none; background: none; color: #aaa; font-size: 26px; padding: 0 6px; }
     .sheet-actions { display: flex; align-items: center; gap: 8px; }
@@ -285,7 +287,6 @@
     .log-empty { opacity: .6; text-align: center; padding: 20px 0; }
 
     /* 擲硬幣／擲骰子 */
-    /* 動畫舞台：提供 3D 透視 */
     .stage {
       height: 170px;
       display: flex;
@@ -299,7 +300,7 @@
 
     /* --- 硬幣：兩面貼在一起，翻轉時用 rotateY --- */
     .coin-wrap { width: 120px; height: 120px; }
-    .coin-wrap.toss { animation: toss 1.2s ease-out; } /* 往上拋再落下 */
+    .coin-wrap.toss { animation: toss 1.2s ease-out; }
     @keyframes toss {
       0%   { transform: translateY(0) scale(1); }
       40%  { transform: translateY(-50px) scale(1.15); }
@@ -348,183 +349,57 @@
     .die-face.f3 { transform: rotateX(90deg) translateZ(calc(var(--size) / 2)); }
     .die-face.f4 { transform: rotateX(-90deg) translateZ(calc(var(--size) / 2)); }
     .dot { width: 16px; height: 16px; border-radius: 50%; background: #222; place-self: center; }
-    .die-face.f1 .dot { background: #d42b2b; width: 22px; height: 22px; } /* 1 點用紅色 */
+    .die-face.f1 .dot { background: #d42b2b; width: 22px; height: 22px; }
 
     .dice-text { text-align: center; font-size: 28px; font-weight: 800; min-height: 36px; }
     .dice-sub { text-align: center; opacity: .7; min-height: 20px; }
     .dice-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .dice-ui { display: flex; flex-direction: column; gap: 8px; }
 
-    /* ===== 屬性徽章（標題列） ===== */
-    .attr-badge {
-      display: inline-flex; align-items: center; gap: 4px;
-      padding: 3px 9px 3px 5px;
-      border-radius: 999px;
-      background: color-mix(in srgb, var(--accent) 25%, transparent);
-      border: 1px solid var(--accent);
-      font-size: 13px; color: #fff;
-    }
-    .attr-badge:empty { display: none; }
-    .attr-icon { width: 20px; height: 20px; flex: none; }
-    .attr-icon svg { width: 100%; height: 100%; display: block; }
-
-    /* Leader 等級：已覺醒時發光 */
-    .stat.awakened { box-shadow: 0 0 0 2px var(--accent), 0 0 18px color-mix(in srgb, var(--accent) 60%, transparent); }
-    .stat.awakened .value { color: var(--accent); }
-    .stat .sub { font-size: 11px; color: var(--accent); white-space: nowrap; line-height: 1.2; }
-    .stat .sub:empty { display: none; }
-
-    /* ===== 對局設定面板 ===== */
+    /* ===== 設定面板 ===== */
     .setup-field { display: flex; flex-direction: column; gap: 6px; }
     .setup-field > label { font-size: 14px; opacity: .8; }
     .setup-note { font-size: 13px; opacity: .65; line-height: 1.5; }
-    /* 自訂下拉選單（原生 select 無法顯示圖示） */
-    .dd { position: relative; }
-    .dd-btn, .level-select {
-      width: 100%;
-      display: flex; align-items: center; gap: 10px;
-      padding: 12px 14px;
-      border-radius: 12px;
-      border: 1px solid #3a3f4b;
-      background: #232733;
-      color: #fff;
-      font-size: 17px;
-      text-align: left;
-    }
-    .dd-btn::after { content: '▾'; margin-left: auto; opacity: .6; }
-    .dd-btn .placeholder, .level-select.unset { color: #8a8f99; }
-    .dd-list {
-      display: none;
-      position: absolute; left: 0; right: 0; top: calc(100% + 4px);
-      background: #232733;
-      border: 1px solid #3a3f4b;
-      border-radius: 12px;
-      overflow: hidden;
-      z-index: 5;
-      list-style: none;
-      box-shadow: 0 10px 30px rgba(0,0,0,.5);
-    }
-    .dd.open .dd-list { display: block; }
-    .dd-list li {
-      display: flex; align-items: center; gap: 10px;
-      padding: 11px 14px;
-      font-size: 17px;
-      border-left: 4px solid transparent;
-    }
-    .dd-list li:active, .dd-list li.selected { background: #2e3342; }
-    .dd-list li .en, .dd-btn .en { font-size: 13px; opacity: .55; }
-    .level-select { appearance: none; -webkit-appearance: none; }
     .setup-actions { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; margin-top: 4px; }
-    .setup-actions.locked { grid-template-columns: 1fr; }
-    .setup-actions.locked #setupCancel { display: none; }
-    /* 清除存檔：尚未設定時隱藏；第一次按下後變成紅色確認狀態 */
-    .wipe-btn {
-      margin-top: 2px;
-      border: 1px solid #5a3a3a; background: transparent; color: #ff9b9b;
-      border-radius: 12px; padding: 10px; font-size: 14px;
-    }
-    .wipe-btn.confirm { background: #c43c3c; border-color: #c43c3c; color: #fff; font-weight: 700; }
-    .wipe-btn.hidden { display: none; }
-    .ctrl-btn:disabled { opacity: .4; }
-
-    /* ===== 覺醒特效（全螢幕） ===== */
-    .awaken {
-      position: fixed; inset: 0;
-      display: none;
-      align-items: center; justify-content: center;
-      flex-direction: column;
-      z-index: 30;
-      overflow: hidden;
-      background: radial-gradient(circle at center, color-mix(in srgb, var(--accent) 55%, #000) 0%, #000 75%);
-    }
-    .awaken.show { display: flex; animation: awFade 2.8s ease-out forwards; }
-    @keyframes awFade { 0% { opacity: 0; } 8% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
-    /* 旋轉的光芒 */
-    .awaken .rays {
-      position: absolute; width: 220vmax; height: 220vmax;
-      background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--accent) 45%, transparent) 0deg 8deg, transparent 8deg 22deg);
-      animation: awSpin 6s linear infinite;
-      mask-image: radial-gradient(circle, #000 0%, transparent 55%);
-      -webkit-mask-image: radial-gradient(circle, #000 0%, transparent 55%);
-    }
-    @keyframes awSpin { to { transform: rotate(360deg); } }
-    /* 中央衝擊波 */
-    .awaken .ring {
-      position: absolute; width: 40px; height: 40px; border-radius: 50%;
-      border: 4px solid var(--accent);
-      animation: awRing 1.1s ease-out forwards;
-    }
-    .awaken .ring.r2 { animation-delay: .25s; opacity: 0; }
-    @keyframes awRing { 0% { transform: scale(.2); opacity: 1; } 100% { transform: scale(14); opacity: 0; } }
-    .awaken .big-icon {
-      width: 120px; height: 120px; position: relative;
-      filter: drop-shadow(0 0 24px var(--accent));
-      animation: awPop .7s cubic-bezier(.2, 1.6, .4, 1) both;
-    }
-    .awaken .big-icon svg { width: 100%; height: 100%; }
-    @keyframes awPop { 0% { transform: scale(0) rotate(-30deg); } 100% { transform: scale(1) rotate(0); } }
-    .awaken .aw-title {
-      position: relative; margin-top: 18px;
-      font-size: 48px; font-weight: 900; letter-spacing: 6px; color: #fff;
-      text-shadow: 0 0 20px var(--accent), 0 0 40px var(--accent);
-      animation: awText .6s .25s ease-out both;
-    }
-    .awaken .aw-sub { position: relative; margin-top: 6px; font-size: 18px; color: #fff; opacity: .85; animation: awText .6s .4s ease-out both; }
-    @keyframes awText { 0% { transform: translateY(20px) scale(1.4); opacity: 0; } 100% { transform: none; opacity: 1; } }
-    /* 向外飛散的光點 */
-    .awaken .spark {
-      position: absolute; width: 8px; height: 8px; border-radius: 50%;
-      background: #fff; box-shadow: 0 0 10px var(--accent), 0 0 20px var(--accent);
-      animation: awSpark 1.4s ease-out forwards;
-    }
-    @keyframes awSpark { 0% { transform: translate(0, 0) scale(1); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(.2); opacity: 0; } }
-
-    /* 先後攻標籤（標題列） */
-    .order-tag { font-size: 12px; padding: 2px 7px; border-radius: 6px; background: rgba(255,255,255,.1); color: #cfd3da; }
-    .order-tag.mine { background: var(--accent); color: var(--accent-text); font-weight: 700; } /* 自己的回合時亮起 */
-    .order-tag:empty { display: none; }
-
-    /* 先後攻二選一按鈕 */
+    .stats-line { font-size: 13px; opacity: .75; text-align: center; }
+    /* 先後攻二選一按鈕：我方藍、對方紅 */
     .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .seg button {
       padding: 12px 0; border-radius: 12px;
       border: 1px solid #3a3f4b; background: #232733; color: #cfd3da;
       font-size: 17px; font-weight: 700;
     }
-    .seg button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+    .seg button[data-order="me"].on  { background: var(--me);  border-color: var(--me);  color: #fff; }
+    .seg button[data-order="opp"].on { background: var(--opp); border-color: var(--opp); color: #fff; }
 
-    /* 設定畫面較長：允許捲動 */
-    #setupSheet .sheet { max-height: 92dvh; overflow-y: auto; }
-    .dice-box { border: 1px dashed #3a3f4b; border-radius: 14px; padding: 8px 10px 10px; }
-    .dice-box-title { font-size: 13px; opacity: .7; text-align: center; }
-    /* 設定畫面裡的縮小版擲骰 */
-    .dice-ui.compact .stage { height: 112px; }
-    .dice-ui.compact .die { --size: 66px; }
-    .dice-ui.compact .die-face { padding: 9px; border-radius: 12px; }
-    .dice-ui.compact .dot { width: 11px; height: 11px; }
-    .dice-ui.compact .die-face.f1 .dot { width: 15px; height: 15px; }
-    .dice-ui.compact .coin-wrap { width: 80px; height: 80px; }
-    .dice-ui.compact .coin-face { font-size: 30px; }
-    .dice-ui.compact .dice-text { font-size: 20px; min-height: 26px; }
-    .dice-ui.compact .ctrl-btn { padding: 10px 6px; }
-    .dice-ui { display: flex; flex-direction: column; gap: 8px; }
+    /* 開局設定（locked）：沒有 × 跟取消，點外面也不會關閉 */
+    #setupSheet.locked .sheet-close, #setupSheet.locked [data-close] { display: none; }
+    #setupSheet.locked .setup-actions { grid-template-columns: 1fr; }
+    #setupSheet.locked { background: rgba(0,0,0,.8); }
+    .ctrl-btn.primary:disabled { opacity: .4; }
+    .link-btn { border: none; background: none; color: #9aa3b2; font-size: 13px; padding: 8px; text-decoration: underline; }
+    .link-btn[hidden] { display: none; }
 
-    /* ===== 對手受到的傷害（放在上方，對應對手那一側） ===== */
-    .opp {
-      display: grid;
-      grid-template-columns: 40px minmax(0, 1fr) auto 40px;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 8px;
-      border-radius: 14px;
-      background: rgba(255,255,255,.05);
+    .dot-me, .dot-opp { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+    .dot-me { background: var(--me); }
+    .dot-opp { background: var(--opp); }
+    /* 覺醒等級選擇：不設定、3～10 */
+    .lv-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+    .lv-grid button {
+      padding: 9px 0; border-radius: 10px;
+      border: 1px solid #3a3f4b; background: #232733; color: #cfd3da;
+      font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums;
     }
-    .opp .small-btn { height: 40px; font-size: 22px; }
-    .opp .label { font-size: 12px; opacity: .7; margin-bottom: 4px; }
-    .opp-pips { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; }
-    .opp-pips span { height: 6px; border-radius: 3px; background: rgba(255,255,255,.12); }
-    .opp-pips span.on { background: #ffc94d; }
-    .opp-val { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; min-width: 52px; text-align: center; }
-    .opp-val small { font-size: 14px; opacity: .55; }
+    .lv-grid button.none { font-size: 13px; font-weight: 400; }
+    .lv-grid[data-awaken="me"] button.on  { background: var(--me);  border-color: var(--me);  color: #fff; }
+    .lv-grid[data-awaken="opp"] button.on { background: var(--opp); border-color: var(--opp); color: #fff; }
+    /* 清除存檔：第一次按下後變成紅色確認狀態 */
+    .wipe-btn {
+      margin-top: 2px;
+      border: 1px solid #5a3a3a; background: transparent; color: #ff9b9b;
+      border-radius: 12px; padding: 10px; font-size: 14px;
+    }
+    .wipe-btn.confirm { background: #c43c3c; border-color: #c43c3c; color: #fff; font-weight: 700; }
 
     /* ===== 結算畫面 ===== */
     .result {
@@ -546,64 +421,30 @@
       animation: resPop .5s cubic-bezier(.2, 1.4, .4, 1);
     }
     @keyframes resPop { from { transform: scale(.7); } }
-    .result.win  { --res-color: #ffc94d; }
-    .result.lose { --res-color: #e5484d; }
-    .result-title { font-size: 52px; font-weight: 900; letter-spacing: 8px; color: var(--res-color); text-shadow: 0 0 24px var(--res-color); }
-    .result-sub { margin-top: 4px; opacity: .8; font-size: 15px; }
+    .result.me  { --res-color: var(--me); }
+    .result.opp { --res-color: var(--opp); }
+    .result-title { font-size: 44px; font-weight: 900; letter-spacing: 6px; color: var(--res-color); text-shadow: 0 0 24px var(--res-color); }
+    .result-sub { margin-top: 4px; opacity: .85; font-size: 14px; line-height: 1.6; white-space: pre-line; }
+    .result .link-btn { margin-top: 8px; }
     .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 16px 0 12px; }
     .result-grid div { background: rgba(255,255,255,.06); border-radius: 12px; padding: 8px 4px; font-size: 12px; opacity: .9; }
     .result-grid b { display: block; font-size: 22px; margin-top: 2px; }
     .result-stats { font-size: 14px; line-height: 1.7; opacity: .85; margin-bottom: 14px; }
     .result-actions { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
-    .stats-line { font-size: 13px; opacity: .75; text-align: center; }
 
-    /* ===== 階段提示（標題列下方，點一下前進） ===== */
-    .title-row { flex-wrap: wrap; row-gap: 6px; }
-    .phases { display: none; width: 100%; order: 3; gap: 4px; }
-    .phases.show { display: grid; grid-template-columns: repeat(5, 1fr); }
-    .phases button {
-      border: none; border-radius: 8px;
-      padding: 6px 0; min-height: 32px;
-      font-size: 13px; color: #9aa0aa;
-      background: rgba(255,255,255,.06);
-    }
-    .phases button.done { color: #6b717c; }
-    .phases button.now { background: var(--accent); color: var(--accent-text); font-weight: 700; }
-    .phases button.skip { text-decoration: line-through; opacity: .5; }
-    .phases.opp-turn button { opacity: .35; }
-    .phases .opp-note { display: none; }
-
-    /* 設定畫面：開關列、收合的擲骰區 */
-    .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; }
-    .switch-row small { display: block; font-size: 12px; opacity: .6; }
-    .switch { position: relative; width: 52px; height: 30px; flex: none; }
-    .switch input { opacity: 0; width: 100%; height: 100%; margin: 0; position: absolute; inset: 0; z-index: 1; }
-    .switch span { position: absolute; inset: 0; border-radius: 999px; background: #3a3f4b; transition: background .2s; }
-    .switch span::after { content: ''; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .2s; }
-    .switch input:checked + span { background: var(--accent); }
-    .switch input:checked + span::after { transform: translateX(22px); }
-    .dice-toggle {
-      width: 100%; border: none; background: none; color: #cfd3da;
-      font-size: 14px; padding: 8px 0; min-height: 40px;
-    }
-    .dice-toggle::after { content: ' ▾'; opacity: .6; }
-    .dice-box.open .dice-toggle::after { content: ' ▴'; }
-    .dice-box .dice-ui { display: none; }
-    .dice-box.open .dice-ui { display: flex; }
-
-    /* ===== 升級階段特效（不擋操作，約 1.4 秒自動消失） ===== */
+    /* ===== 升級階段特效：出現在回合方的面板中央（不擋操作，約 1.5 秒自動消失） ===== */
     .lvup {
-      position: fixed; left: 50%; top: 30%;
+      position: absolute; left: 50%; top: 45%;
       transform: translate(-50%, -50%);
-      z-index: 28;
-      pointer-events: none;          /* 不影響底下的按鈕 */
+      z-index: 5;
+      pointer-events: none;
       display: none;
       text-align: center;
-      padding: 18px 34px 16px;
+      padding: 14px 30px 12px;
       border-radius: 20px;
-      background: color-mix(in srgb, var(--accent) 25%, #111318);
-      border: 2px solid var(--accent);
-      box-shadow: 0 0 30px color-mix(in srgb, var(--accent) 70%, transparent), 0 10px 40px rgba(0,0,0,.6);
+      background: color-mix(in srgb, var(--tint) 30%, #111318);
+      border: 2px solid var(--tint);
+      box-shadow: 0 0 30px color-mix(in srgb, var(--tint) 70%, transparent), 0 10px 40px rgba(0,0,0,.6);
       white-space: nowrap;
     }
     .lvup.show { display: block; animation: lvIn 1.5s ease-out forwards; }
@@ -614,13 +455,50 @@
       80%  { opacity: 1; }
       100% { opacity: 0; transform: translate(-50%, -40%) scale(.96); }
     }
-    .lvup-title { font-size: 15px; letter-spacing: 4px; opacity: .85; }
-    .lvup-main { font-size: 34px; font-weight: 900; margin-top: 2px; text-shadow: 0 0 16px var(--accent); }
-    .lvup-main .arrow { color: var(--accent); margin: 0 6px; }
+    .lvup-title { font-size: 14px; letter-spacing: 4px; opacity: .85; }
+    .lvup-main { font-size: 30px; font-weight: 900; margin-top: 2px; text-shadow: 0 0 16px var(--tint); }
+    .lvup-main .arrow { margin: 0 6px; opacity: .8; }
     .lvup-sub { font-size: 13px; opacity: .75; margin-top: 2px; }
-    /* 升級階段按鈕在特效期間閃一下 */
-    .phases button.flash { background: var(--accent); color: var(--accent-text); font-weight: 700; animation: phFlash .4s ease-in-out 3; }
-    @keyframes phFlash { 50% { filter: brightness(1.6); } }
+
+    /* ===== 覺醒 ===== */
+    /* Leader 格子：已覺醒時發光 */
+    .stat.level.awakened { box-shadow: 0 0 0 2px #ffd25a, 0 0 16px rgba(255, 210, 90, .45); }
+    .stat.level.awakened .label { color: #ffd25a; opacity: 1; font-weight: 700; }
+    /* 覺醒特效：蓋住該方面板（對方的會跟著轉向），點一下或約 2.4 秒後消失 */
+    .awaken {
+      position: absolute; inset: 0; z-index: 6;
+      display: none;
+      flex-direction: column; align-items: center; justify-content: center;
+      overflow: hidden;
+      background: radial-gradient(circle at center, color-mix(in srgb, var(--tint) 55%, #000) 0%, rgba(0,0,0,.92) 75%);
+    }
+    .awaken.show { display: flex; animation: awFade 2.4s ease-out forwards; }
+    @keyframes awFade { 0% { opacity: 0; } 8% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+    .awaken .rays {
+      position: absolute; width: 260%; aspect-ratio: 1;
+      background: repeating-conic-gradient(from 0deg, color-mix(in srgb, #ffd25a 40%, transparent) 0deg 8deg, transparent 8deg 22deg);
+      animation: awSpin 6s linear infinite;
+      mask-image: radial-gradient(circle, #000 0%, transparent 50%);
+      -webkit-mask-image: radial-gradient(circle, #000 0%, transparent 50%);
+    }
+    @keyframes awSpin { to { transform: rotate(360deg); } }
+    .awaken .ring {
+      position: absolute; width: 40px; height: 40px; border-radius: 50%;
+      border: 4px solid #ffd25a;
+      animation: awRing 1.1s ease-out forwards;
+    }
+    .awaken .ring.r2 { animation-delay: .25s; opacity: 0; }
+    @keyframes awRing { 0% { transform: scale(.2); opacity: 1; } 100% { transform: scale(12); opacity: 0; } }
+    .awaken .aw-star { position: relative; font-size: 54px; color: #ffd25a; filter: drop-shadow(0 0 18px #ffd25a); animation: awPop .7s cubic-bezier(.2, 1.6, .4, 1) both; }
+    @keyframes awPop { 0% { transform: scale(0) rotate(-40deg); } 100% { transform: scale(1) rotate(0); } }
+    .awaken .aw-title {
+      position: relative; margin-top: 4px;
+      font-size: 44px; font-weight: 900; letter-spacing: 8px; color: #fff;
+      text-shadow: 0 0 18px #ffd25a, 0 0 36px var(--tint);
+      animation: awText .6s .2s ease-out both;
+    }
+    .awaken .aw-sub { position: relative; margin-top: 4px; font-size: 16px; opacity: .9; animation: awText .6s .35s ease-out both; }
+    @keyframes awText { 0% { transform: translateY(16px) scale(1.3); opacity: 0; } 100% { transform: none; opacity: 1; } }
 
     /* ===== 橫向時提示轉回直向（網頁無法強制鎖定方向） ===== */
     .rotate-hint {
@@ -628,33 +506,15 @@
       position: fixed; inset: 0;
       background: #111318;
       align-items: center; justify-content: center;
-      font-size: 20px; text-align: center; z-index: 20;
+      font-size: 20px; text-align: center; z-index: 50;
     }
-    @media (max-height: 700px) {
-      .app { gap: 8px; }
-      .slot-cost .num { font-size: 26px; }
-      .stat .value { font-size: 28px; }
-      .stat.remain { padding: 4px 8px; }
-      .stat.remain .value { font-size: 30px; }
-      .damage-value { font-size: 64px; }
-      .opp { padding: 4px 8px; }
-      .opp .small-btn { height: 34px; }
-      .opp-val { font-size: 22px; }
-      #setupSheet .sheet { gap: 9px; padding-top: 12px; }
-      .tools .tool-btn, .tool-btn { min-height: 36px; min-width: 36px; padding-top: 4px; padding-bottom: 4px; } /* 矮螢幕稍微縮小 */
-      .slots-title { margin: 4px 0 6px; }
-      /* 開啟階段提示時再壓縮一點 */
-      .damage { min-height: 88px; }   /* 矮螢幕：傷害區最小高度略降 */
-      .app.has-phases { gap: 6px; }
-      .app.has-phases .damage { min-height: 72px; }
-      .app.has-phases .damage-value { font-size: 52px; }
-      .app.has-phases .slot-status { padding: 4px 0; }
-      .app.has-phases .slots-title { display: none; }
-      .app.has-phases .phases button { min-height: 30px; padding: 4px 0; }
-      #setupSheet .dd-btn, #setupSheet .level-select { padding: 9px 12px; }
-      #setupSheet .seg button { padding: 9px 0; }
-      #setupSheet .switch-row small { display: none; }
-      #setupSheet .setup-field { gap: 4px; }
+    /* 矮螢幕：壓縮間距、隱藏公式 */
+    @media (max-height: 720px) {
+      .panel { gap: 6px; padding-top: 8px; }
+      .formula { display: none; }
+      .stats { min-height: 56px; }
+      .end-btn { min-height: 44px; }
+      .tool-btn { min-height: 36px; min-width: 36px; }
     }
     @media (orientation: landscape) and (max-height: 500px) {
       .rotate-hint { display: flex; }
@@ -663,88 +523,26 @@
 </head>
 <body>
   <div class="app" id="app">
-    <div class="title-row">
-      <div class="title-left">
-        <span class="turn" id="turnText">第 1 回合</span>
-        <span class="order-tag" id="orderTag"></span>
-        <span class="attr-badge" id="attrBadge"></span>
-        <span class="lost-text" id="lostText"></span>
-      </div>
-      <div class="tools">
-        <button class="tool-btn" id="logBtn">📜<span class="tool-lbl"> 紀錄</span></button>
-        <button class="tool-btn" id="diceBtn">🎲<span class="tool-lbl"> 擲骰</span></button>
-        <button class="tool-btn" id="setupBtn" aria-label="對局設定">⚙</button>
-      </div>
-      <!-- 階段提示：點一下前進到下一個階段；按「下一回合」自動從頭開始 -->
-      <div class="phases" id="phases"></div>
-    </div>
+    <!-- 對方（面板轉 180°，朝向坐在對面的人） -->
+    <section class="panel opp" id="panel-opp"></section>
 
-    <!-- 對手受到的傷害（對手在上方，所以放在最上面） -->
-    <div class="opp">
-      <button class="small-btn" data-action="oppDamage" data-delta="-1">−</button>
-      <div>
-        <div class="label">對手受到的傷害</div>
-        <div class="opp-pips" id="oppPips"></div>
-      </div>
-      <div class="opp-val" id="oppValue">0<small>/10</small></div>
-      <button class="small-btn" data-action="oppDamage" data-delta="1">＋</button>
-    </div>
-
-    <!-- 角色格子（依場地布局放在最上方） -->
-    <div>
-      <div class="slots-title">單位區（點上方切換部署權，＋/− 記錄費用）</div>
-      <div class="slots" id="slots"></div>
-    </div>
-
-    <!-- 傷害 -->
-    <div class="damage">
-      <button class="big-btn minus" data-action="damage" data-delta="-1">−</button>
-      <div class="damage-display">
-        <div class="damage-value" id="damageValue">0</div>
-        <div class="damage-label">受到的傷害 / 10</div>
-      </div>
-      <button class="big-btn plus" data-action="damage" data-delta="1">＋</button>
-    </div>
-
-    <div class="pips" id="pips"></div>
-
-    <!-- 容量與資源 -->
-    <div>
-      <div class="stats">
-        <div class="stat" id="levelBox">
-          <button class="small-btn" data-action="level" data-delta="-1">−</button>
-          <div>
-            <div class="label" id="levelLabel">Leader 等級</div>
-            <div class="value" id="levelValue">1</div>
-            <div class="sub" id="levelSub"></div>
-          </div>
-          <button class="small-btn" data-action="level" data-delta="1">＋</button>
-        </div>
-        <div class="stat">
-          <button class="small-btn" data-action="skill" data-delta="-1">−</button>
-          <div>
-            <div class="label">技能費用</div>
-            <div class="value" id="skillValue">0</div>
-          </div>
-          <button class="small-btn" data-action="skill" data-delta="1">＋</button>
-        </div>
-        <div class="stat remain" id="remainBox">
-          <div>
-            <div class="label" id="remainLabel">剩餘容量</div>
-            <div class="value" id="remainValue">2</div>
-          </div>
+    <!-- 中間工具列：復原、回合數、選單（紀錄、擲骰、設定、重置收在下拉選單裡） -->
+    <div class="mid">
+      <button class="tool-btn" id="undoBtn" aria-label="復原">↶</button>
+      <div class="turn-info"><b id="turnText">第 1 回合</b><small id="turnWho"></small></div>
+      <div class="menu" id="menu">
+        <button class="tool-btn menu-btn" id="menuBtn" type="button" aria-haspopup="true" aria-expanded="false">☰ 選單</button>
+        <div class="menu-list" id="menuList" role="menu">
+          <button type="button" role="menuitem" id="logBtn">📜 對局紀錄</button>
+          <button type="button" role="menuitem" id="diceBtn">🎲 擲硬幣／骰子</button>
+          <button type="button" role="menuitem" id="setupBtn">⚙ 對局設定</button>
+          <button type="button" role="menuitem" id="resetBtn" class="danger">⟲ 重置對局</button>
         </div>
       </div>
-      <!-- 顯示容量與已用費用怎麼算出來的 -->
-      <div class="formula" id="formulaText"></div>
     </div>
 
-    <!-- 底部按鈕 -->
-    <div class="bottom-bar">
-      <button class="ctrl-btn" id="undoBtn">↶ 復原</button>
-      <button class="ctrl-btn primary" id="nextTurnBtn">下一回合 ▶</button>
-      <button class="ctrl-btn danger" id="resetBtn">⟲ 重置</button>
-    </div>
+    <!-- 我方 -->
+    <section class="panel me" id="panel-me"></section>
   </div>
 
   <!-- 對局紀錄面板 -->
@@ -758,55 +556,57 @@
         </div>
       </div>
       <ul class="log-list" id="logList"></ul>
+      <div class="sheet-hint">點空白處關閉</div>
     </div>
   </div>
 
   <!-- 擲硬幣／擲骰子面板 -->
   <div class="sheet-mask" id="diceSheet">
     <div class="sheet">
-      <div class="sheet-head">決定先後攻<button class="sheet-close" data-close>×</button></div>
+      <div class="sheet-head">擲硬幣／骰子<button class="sheet-close" data-close>×</button></div>
       <div class="dice-ui" id="diceMain"></div>
+      <div class="sheet-hint">點空白處關閉</div>
     </div>
   </div>
 
-  <!-- 對局設定：第一次使用或按 ⚙ 時出現；套用時會重置對局 -->
+  <!-- 重置確認 -->
+  <div class="sheet-mask" id="resetSheet">
+    <div class="sheet">
+      <div class="sheet-head">重置對局？<button class="sheet-close" data-close>×</button></div>
+      <div class="confirm-text">目前的對局會結束，回到開局設定（會帶入這局的設定）。按錯了可以用「↶ 復原」救回。</div>
+      <div class="setup-actions">
+        <button class="ctrl-btn" type="button" data-close>取消</button>
+        <button class="ctrl-btn danger-fill" id="resetConfirm" type="button">重置</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 設定：按 ⚙ 時出現（不必先設定就能使用） -->
   <div class="sheet-mask" id="setupSheet">
     <div class="sheet">
-      <div class="sheet-head">對局設定</div>
+      <div class="sheet-head"><span id="setupTitle">對局設定</span><button class="sheet-close" data-close>×</button></div>
       <div class="setup-field">
-        <label>Leader 屬性</label>
-        <div class="dd" id="attrDD">
-          <button class="dd-btn" id="attrBtn" type="button"><span class="placeholder">請選擇屬性</span></button>
-          <ul class="dd-list" id="attrList"></ul>
-        </div>
-      </div>
-      <div class="setup-field">
-        <label>覺醒等級（Leader 到達這個等級時覺醒）</label>
-        <select class="level-select unset" id="awakenSelect">
-          <option value="" disabled selected>請選擇覺醒等級</option>
-        </select>
-      </div>
-      <div class="setup-field">
-        <label>先後攻</label>
+        <label>誰先開始</label>
         <div class="seg" id="orderSeg">
-          <button type="button" data-order="first">先攻</button>
-          <button type="button" data-order="second">後攻</button>
+          <button type="button" data-order="me">藍方（我方）</button>
+          <button type="button" data-order="opp">紅方（對方）</button>
         </div>
       </div>
-      <div class="dice-box" id="diceBox">
-        <button class="dice-toggle" id="diceToggle" type="button">🎲 還沒決定先後攻？擲硬幣／骰子</button>
-        <div class="dice-ui compact" id="diceSetup"></div>
+      <div class="setup-field">
+        <label><span class="dot-me"></span>藍方（我方）覺醒等級</label>
+        <div class="lv-grid" data-awaken="me"></div>
       </div>
-      <label class="switch-row">
-        <span>顯示階段提示<small>升級 → 抽牌 → 主要 → 攻擊 → 結束，點一下前進</small></span>
-        <span class="switch"><input type="checkbox" id="phaseToggle"><span></span></span>
-      </label>
+      <div class="setup-field">
+        <label><span class="dot-opp"></span>紅方（對方）覺醒等級</label>
+        <div class="lv-grid" data-awaken="opp"></div>
+      </div>
+      <div class="setup-note" id="setupNote"></div>
+      <div class="setup-actions">
+        <button class="ctrl-btn" type="button" data-close>取消</button>
+        <button class="ctrl-btn primary" id="setupApply" type="button">套用</button>
+      </div>
+      <button class="link-btn" id="setupUndo" type="button" hidden>↶ 按錯了？復原上一步</button>
       <div class="stats-line" id="setupStats"></div>
-      <div class="setup-note" id="setupNote">兩項都設定好才能開始。</div>
-      <div class="setup-actions" id="setupActions">
-        <button class="ctrl-btn" id="setupCancel" type="button">取消</button>
-        <button class="ctrl-btn primary" id="setupApply" type="button" disabled>開始對局</button>
-      </div>
       <button class="wipe-btn" id="wipeBtn" type="button">🗑 清除存檔</button>
     </div>
   </div>
@@ -814,31 +614,23 @@
   <!-- 結算畫面：任一方受到 10 點傷害時出現 -->
   <div class="result" id="result">
     <div class="result-card">
-      <div class="result-title" id="resultTitle">勝利</div>
+      <div class="result-title" id="resultTitle"></div>
       <div class="result-sub" id="resultSub"></div>
       <div class="result-grid" id="resultGrid"></div>
       <div class="result-stats" id="resultStats"></div>
       <div class="result-actions">
-        <button class="ctrl-btn" id="resultBack" type="button">回到計數器</button>
+        <button class="ctrl-btn" id="resultReset" type="button">重新設定</button>
         <button class="ctrl-btn primary" id="resultAgain" type="button">再來一局</button>
       </div>
+      <button class="link-btn" id="resultUndo" type="button">↶ 傷害按錯了？復原上一步</button>
     </div>
   </div>
 
-  <!-- 升級階段特效 -->
+  <!-- 升級階段特效（播放時移到回合方的面板裡） -->
   <div class="lvup" id="lvup">
     <div class="lvup-title">升級階段</div>
     <div class="lvup-main" id="lvupMain"></div>
     <div class="lvup-sub" id="lvupSub"></div>
-  </div>
-
-  <!-- 覺醒特效：點一下或 2.8 秒後自動關閉 -->
-  <div class="awaken" id="awaken">
-    <div class="rays"></div>
-    <div class="ring"></div><div class="ring r2"></div>
-    <div class="big-icon" id="awIcon"></div>
-    <div class="aw-title">覺醒</div>
-    <div class="aw-sub" id="awSub"></div>
   </div>
 
   <div class="toast" id="toast"></div>
@@ -847,78 +639,79 @@
   <script>
     // ===== 遊戲設定（依官方規則；規則有變時改這裡就好） =====
     const CONFIG = {
-      maxDamage: 10,
-      statsKey: 'nivel-counter-stats-v1', // 戰績另外存，重置對局不會清掉     // 傷害區達到 10 張就輸
-      startLevel: 1,     // 開局 Leader 等級（官方：雙方從 1 級開始，自己的回合開始時升級）
+      maxDamage: 10,     // 傷害區達到 10 張就輸
+      startLevel: 1,     // 開局 Leader 等級（雙方從 1 級開始，自己的回合開始時升級）
       minLevel: 1,       // Leader 等級下限
       maxLevel: 10,      // Leader 等級上限
-      minAwaken: 3,      // 覺醒等級選單的最低值（2 級以下不列出）
       baseCapacity: 0,   // 基礎容量（官方規則沒有，保留為 0；容量＝等級＋傷害）
-      slotCount: 3,      // 單位區數量
-      storageKey: 'nivel-counter-solo-v7' // 存檔格式改了，換新名稱避免讀到舊資料
+      statsKey: 'nivel-counter-stats-v1',  // 戰績另外存，重置對局不會清掉
+      storageKey: 'nivel-counter-duo-v1'   // 雙人共用版的存檔
     };
 
-    // 容量＝Leader 等級＋基礎容量＋傷害區張數
-    const sizeOf = st => st.level + CONFIG.baseCapacity + st.damage;
-    // 場上已用費用＝三格單位（含道具）費用＋技能區費用
-    const usedOf = st => st.slots.reduce((sum, sl) => sum + sl.cost, 0) + st.skill;
+    const PLAYERS = ['me', 'opp'];
+    // 雙方用顏色稱呼，避免「我方／對方」從對面看時搞混
+    const NAME = { me: '藍方', opp: '紅方' };
+    const SELF = { me: '我方', opp: '對方' };
+    const FULL = { me: '藍方（我方）', opp: '紅方（對方）' };
+    const other = key => key === 'me' ? 'opp' : 'me';
 
-    // 五種屬性（官方英文名＋中文翻譯）；圖示為原創簡筆 SVG，非官方素材
-    const ATTRS = {
-      flame:     { name: '火焰', en: 'Flame',     color: '#e5484d', text: '#fff',
-                   svg: '<path d="M12 2c.6 3.6 4.8 5.8 4.8 11a4.8 4.8 0 0 1-9.6 0c0-2.6 1.4-3.9 2-6.2 1 1 1.6 2.2 1.6 3.8 1.5-2.2 1.6-5.2 1.2-8.6z" fill="currentColor"/>' },
-      earth:     { name: '大地', en: 'Earth',     color: '#3fb768', text: '#fff',
-                   svg: '<path d="M2 20 9.2 7.5l4.3 7 2.8-4.2L22 20z" fill="currentColor"/><path d="M9.2 7.5 7.6 10.3l1.6-.7 1.4.9z" fill="#fff" opacity=".7"/>' },
-      storm:     { name: '風暴', en: 'Storm',     color: '#9b6cf0', text: '#fff',
-                   svg: '<path d="M3 5.5h18M5.5 10h13M8 14.5h8.5M10 19h4.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" fill="none"/>' },
-      wave:      { name: '波濤', en: 'Wave',      color: '#3b8cf0', text: '#fff',
-                   svg: '<path d="M2 10c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5-.5M2 16c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5-.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" fill="none"/>' },
-      lightning: { name: '雷電', en: 'Lightning', color: '#f2c230', text: '#1d1a0d',
-                   svg: '<path d="M13.5 2 4.5 13.5h6.2L9.5 22l9-12h-6.2z" fill="currentColor"/>' }
-    };
-    const iconHTML = key => `<span class="attr-icon" style="color:${ATTRS[key].color}"><svg viewBox="0 0 24 24">${ATTRS[key].svg}</svg></span>`;
+    // 容量＝Leader 等級＋基礎容量＋傷害區張數；剩餘＝容量−已用（已用用容量旁的 −/＋ 調整）
+    const sizeOf = p => p.level + CONFIG.baseCapacity + p.damage;
+    const remainOf = p => sizeOf(p) - p.used;
 
-    // 建立一份全新的初始狀態（settings：{color, awaken}，用來沿用對局設定）
+    const freshPlayer = () => ({ damage: 0, level: CONFIG.startLevel, used: 0, awakened: false });
+    // 覺醒等級：null＝不設定；可選 3～10
+    const AWAKEN_LEVELS = [null, 3, 4, 5, 6, 7, 8, 9, 10];
+    const cleanAwaken = a => ({ me: a && AWAKEN_LEVELS.includes(a.me) ? a.me : null,
+                                opp: a && AWAKEN_LEVELS.includes(a.opp) ? a.opp : null });
+
+    // 建立一份全新的初始狀態（first：'me' 或 'opp'，誰先攻；awaken：雙方覺醒等級）
     function freshState(settings = {}) {
-      const awaken = settings.awaken ?? null;
       return {
-        color: settings.color ?? null,  // Leader 屬性
-        first: settings.first ?? null,  // 先後攻：'first' 先攻、'second' 後攻
-        awaken,                         // 覺醒等級
-        // 起始等級若已達覺醒等級，直接視為已覺醒（不播特效）
-        awakened: awaken !== null && CONFIG.startLevel >= awaken,
+        first: PLAYERS.includes(settings.first) ? settings.first : null, // 還沒設定時是 null
+        awaken: cleanAwaken(settings.awaken),
+        started: false,  // 在設定彈窗按「開始對局」後才開始
         id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), // 每局的編號，戰績用
-        result: null,  // 對局結果：'win'、'lose' 或 null（進行中）
-        oppDamage: 0,  // 對手受到的傷害
+        result: null,  // 勝方：'me'、'opp' 或 null（進行中）
         turn: 1,
-        damage: 0,
-        level: CONFIG.startLevel,
-        skill: 0,  // 技能區的費用合計，回合結束時歸零
-        slots: Array.from({ length: CONFIG.slotCount }, () => ({ cost: 0, deployed: false })),
-        log: []    // 對局紀錄，每筆 {turn, text}
+        players: { me: freshPlayer(), opp: freshPlayer() },
+        log: []        // 對局紀錄，每筆 {turn, text, type}
       };
     }
 
-    // 讀取上次存的狀態；沒有或格式不對就用初始狀態
+    // 舊格式轉新格式：單位＋技能費用合併成「已用」
+    function upgrade(st) {
+      if (!Array.isArray(st.log)) st.log = [];
+      PLAYERS.forEach(k => {
+        const p = st.players[k];
+        if (typeof p.used !== 'number') p.used = (p.unit || 0) + (p.skill || 0);
+        delete p.unit; delete p.skill;
+        if (typeof p.awakened !== 'boolean') p.awakened = false;
+      });
+      st.awaken = cleanAwaken(st.awaken);
+      if (typeof st.started !== 'boolean') st.started = true; // 舊存檔都是進行中的對局
+      delete st.phase;
+      return st;
+    }
+
+    // 讀取上次存的狀態；沒有或格式不對就回傳 null
     function loadState() {
       try {
         const saved = JSON.parse(localStorage.getItem(CONFIG.storageKey));
-        if (saved && typeof saved.level === 'number' && typeof saved.skill === 'number' && typeof saved.oppDamage === 'number' &&
-            Array.isArray(saved.slots) && saved.slots.length === CONFIG.slotCount) {
-          if (!Array.isArray(saved.log)) saved.log = [];
-          return saved;
+        if (saved && saved.players && PLAYERS.every(k => saved.players[k] && typeof saved.players[k].level === 'number')) {
+          return upgrade(saved);
         }
       } catch (e) { /* 存檔讀不到就忽略 */ }
-      return freshState();
+      return null;
     }
 
-    // 寫入存檔，重新整理或關掉頁面後數值還在
     function saveState() {
       try { localStorage.setItem(CONFIG.storageKey, JSON.stringify(state)); }
       catch (e) { /* 無痕模式可能無法存檔，忽略 */ }
     }
 
-    let state = loadState();
+    let state = freshState();
+
     // 復原用的歷史紀錄：存在瀏覽器裡，重新整理後也能復原（最多 50 步）
     const HISTORY_KEY = CONFIG.storageKey + '-history';
     const HISTORY_MAX = 50;
@@ -929,12 +722,11 @@
     function saveHistory() {
       try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); }
       catch (e) {
-        // 空間不足時丟掉較舊的一半再試一次
-        history.splice(0, Math.ceil(history.length / 2));
-        try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch (e2) { /* 放棄保存 */ }
+        // 空間不足時只存較新的一半；記憶體裡的復原紀錄不動（無痕模式不能存檔時也照樣能復原）
+        try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(-Math.ceil(history.length / 2)))); }
+        catch (e2) { /* 放棄保存 */ }
       }
     }
-
     // 每次改動前呼叫：存一份目前狀態給「復原」用
     function remember() {
       history.push(JSON.stringify(state));
@@ -942,16 +734,12 @@
       saveHistory();
     }
 
-    // 回合數：雙方的回合都算，每按一次「下一回合」+1
-    const gameTurn = (st = state) => st.turn;
-    // 這個回合是不是自己的：先攻＝單數回合、後攻＝雙數回合
-    const isMyTurn = (t = state.turn, st = state) => st.first === 'second' ? t % 2 === 0 : t % 2 === 1;
-    // 自己的第一個回合：先攻是第 1 回合、後攻是第 2 回合（這個回合不升級）
-    const firstOwnTurn = (st = state) => st.first === 'second' ? 2 : 1;
+    // 這個回合是誰的：先攻方＝單數回合、後攻方＝雙數回合
+    const activeOf = (t = state.turn) => { const f = state.first || 'me'; return t % 2 === 1 ? f : other(f); };
 
     // 新增一筆對局紀錄（最多保留 300 筆）
     function addLog(text, type) {
-      state.log.push({ turn: gameTurn(), text, type });
+      state.log.push({ turn: state.turn, text, type });
       if (state.log.length > 300) state.log.shift();
     }
 
@@ -962,195 +750,275 @@
       if (navigator.vibrate) navigator.vibrate(15); // Android 有效，iPhone 會忽略
     }
 
-    // 產生對手傷害的 10 格小進度條
-    const oppPipsEl = document.getElementById('oppPips');
-    oppPipsEl.innerHTML = '<span></span>'.repeat(CONFIG.maxDamage);
-
-    // 產生 10 格傷害進度條
-    const pipsEl = document.getElementById('pips');
-    for (let i = 0; i < CONFIG.maxDamage; i++) {
-      const pip = document.createElement('div');
-      pip.className = 'pip';
-      pipsEl.appendChild(pip);
-    }
-    // 產生單位區格子：上方部署權按鈕、中間費用、下方 −/＋
-    const slotsEl = document.getElementById('slots');
-    for (let i = 0; i < CONFIG.slotCount; i++) {
-      const slot = document.createElement('div');
-      slot.className = 'slot';
-      slot.dataset.index = i;
-      slot.innerHTML = `
-        <button class="slot-status" data-slot-act="toggle"></button>
-        <div class="slot-cost">
-          <span class="num">0</span><span class="lbl">費用</span>
-          <button class="slot-clear" data-slot-act="clear" aria-label="清空">✕</button>
+    // ===== 產生兩個玩家面板（同一份版面） =====
+    // 剩餘容量的 −/＋ 實際上是調整「已用」：− 用掉 1、＋ 釋放 1
+    // 等級／容量的小格子：左 −、中間名稱與數值、右 ＋
+    const stepper = (field, label) => `
+      <div class="stat ${field}">
+        <button class="small-btn" data-act="${field}" data-d="-1" aria-label="${label} −1">−</button>
+        <div class="stat-mid">
+          <div class="label" data-label="${field}">${label}</div>
+          <div class="value" data-val="${field}">0</div>
         </div>
-        <div class="slot-btns">
-          <button data-slot-act="minus">−</button>
-          <button data-slot-act="plus">＋</button>
+        <button class="small-btn plus" data-act="${field}" data-d="1" aria-label="${label} +1">＋</button>
+      </div>`;
+    const panels = {};
+    PLAYERS.forEach(key => {
+      const el = document.getElementById('panel-' + key);
+      el.dataset.p = key;
+      el.innerHTML = `
+        <div class="pips">${'<i></i>'.repeat(CONFIG.maxDamage)}</div>
+        <div class="p-head">
+          <span class="p-name">${NAME[key]}<small>${SELF[key]}</small></span>
+          <span class="p-order"></span>
+          <span class="p-state"></span>
+        </div>
+        <div class="damage">
+          <button class="big-btn" data-act="damage" data-d="-1" aria-label="傷害 −1">−</button>
+          <div class="damage-display">
+            <div class="value" data-val="damage">0</div>
+            <div class="damage-label">受到的傷害 / ${CONFIG.maxDamage}</div>
+          </div>
+          <button class="big-btn plus" data-act="damage" data-d="1" aria-label="傷害 +1">＋</button>
+        </div>
+        <div class="stats">${stepper('level', 'Leader 等級')}${stepper('remain', '剩餘容量')}</div>
+        <button class="end-btn" type="button"></button>
+        <div class="formula"></div>
+        <div class="awaken">
+          <div class="rays"></div><div class="ring"></div><div class="ring r2"></div>
+          <div class="aw-star">★</div>
+          <div class="aw-title">覺醒</div>
+          <div class="aw-sub"></div>
         </div>`;
-      slotsEl.appendChild(slot);
+      panels[key] = el;
+    });
+
+    // ===== 畫面更新 =====
+    function renderPanel(key) {
+      const el = panels[key], p = state.players[key];
+      const q = sel => el.querySelector(sel);
+      const active = activeOf() === key;
+      const lost = p.damage >= CONFIG.maxDamage;
+      el.classList.toggle('active', active);
+      el.classList.toggle('lost', lost);
+      q('.p-order').textContent = !state.first ? '' : state.first === key ? '先攻' : '後攻';
+      // 用完整句子說明現在該誰做事，避免看不懂
+      q('.p-state').textContent = lost ? '敗北' : active ? '▶ 輪到你行動' : `等${NAME[other(key)]}行動`;
+      q('[data-val="damage"]').textContent = p.damage;
+      el.querySelectorAll('.pips i').forEach((pip, i) => pip.classList.toggle('on', i < p.damage));
+      q('[data-val="level"]').textContent = p.level;
+      // Leader 格子：已覺醒發光；有設定覺醒等級時在名稱後面顯示
+      const aw = state.awaken[key];
+      q('.stat.level').classList.toggle('awakened', p.awakened);
+      q('[data-label="level"]').textContent = p.awakened ? '★ 已覺醒'
+        : aw === null ? 'Leader 等級' : `Leader 等級・覺醒 ${aw}`;
+
+      const size = sizeOf(p), remain = remainOf(p);
+      q('.stat.remain').classList.toggle('over', remain < 0);
+      q('[data-label="remain"]').textContent = remain < 0 ? `超過容量 ${-remain}` : `剩餘容量 / ${size}`;
+      q('[data-val="remain"]').textContent = remain;
+      q('.formula').textContent =
+        `容量 ${size}＝等級 ${p.level}${CONFIG.baseCapacity ? `＋基礎 ${CONFIG.baseCapacity}` : ''}＋傷害 ${p.damage}｜已用 ${p.used}`;
+
+      const end = q('.end-btn');
+      end.disabled = !active;
+      end.textContent = active ? '我做完了，結束回合 ▶' : `${NAME[other(key)]}的回合，請稍候`;
     }
 
-    // 依照目前狀態更新畫面
     function render() {
-      renderPhases();
-      applyTheme();
-      document.getElementById('levelSub').textContent = state.awaken === null ? ''
-        : state.awakened ? '★ 已覺醒' : `覺醒等級 ${state.awaken}`;
-      document.getElementById('levelBox').classList.toggle('awakened', !!state.awakened);
-      const lost = state.damage >= CONFIG.maxDamage;
-      document.getElementById('app').classList.toggle('lost', lost);
-      document.getElementById('lostText').textContent = lost ? '敗北' : '';
-      document.getElementById('turnText').textContent = `第 ${gameTurn()} 回合`;
-      const orderName = state.first === 'first' ? '先攻' : state.first === 'second' ? '後攻' : '';
-      const mine = isMyTurn();
-      const tag = document.getElementById('orderTag');
-      tag.textContent = orderName ? `${orderName}｜${mine ? '我方' : '對手'}` : '';
-      tag.classList.toggle('mine', !!orderName && mine);
-      document.getElementById('damageValue').textContent = state.damage;
-      document.getElementById('levelValue').textContent = state.level;
-      document.getElementById('skillValue').textContent = state.skill;
-      document.getElementById('oppValue').innerHTML = `${state.oppDamage}<small>/${CONFIG.maxDamage}</small>`;
-      oppPipsEl.querySelectorAll('span').forEach((sp, i) => sp.classList.toggle('on', i < state.oppDamage));
-      pipsEl.querySelectorAll('.pip').forEach((pip, i) => pip.classList.toggle('on', i < state.damage));
-
-      // 容量與剩餘：剩餘＝容量−場上費用；超過時變紅提醒
-      const size = sizeOf(state), used = usedOf(state), remain = size - used;
-      const unitCost = used - state.skill;
-      document.getElementById('remainValue').innerHTML = `${remain}<small> / ${size}</small>`;
-      document.getElementById('remainBox').classList.toggle('over', remain < 0);
-      document.getElementById('remainLabel').textContent = remain < 0 ? `場上費用超過容量 ${-remain}` : '剩餘容量 / 容量';
-      document.getElementById('formulaText').textContent =
-        `容量 ${size}＝等級 ${state.level}${CONFIG.baseCapacity ? `＋基礎 ${CONFIG.baseCapacity}` : ''}＋傷害 ${state.damage}｜已用 ${used}（單位 ${unitCost}＋技能 ${state.skill}）`;
-
-      // 格子
-      slotsEl.querySelectorAll('.slot').forEach((el, i) => {
-        const sl = state.slots[i];
-        el.classList.toggle('used', sl.deployed);
-        el.querySelector('.slot-status').textContent = `格子 ${i + 1}・${sl.deployed ? '已部署' : '可部署'}`;
-        el.querySelector('.num').textContent = sl.cost;
-        el.querySelector('.slot-cost').classList.toggle('empty', sl.cost === 0);
-      });
+      PLAYERS.forEach(renderPanel);
+      const act = activeOf();
+      document.getElementById('turnText').textContent = `第 ${state.turn} 回合`;
+      const who = document.getElementById('turnWho');
+      who.textContent = state.started ? `輪到${NAME[act]}行動` : '尚未開始';
+      who.className = act;
+      // 手機狀態列顏色跟著上方（對方）面板
+      document.querySelector('meta[name="theme-color"]').setAttribute('content', act === 'opp' ? '#3a1c20' : '#24262b');
     }
 
-    // 傷害、Leader 等級、技能費用的 +/− 按鈕
-    const LIMITS = {
-      damage: [0, 99],                              // 傷害（到 10 判定敗北，但仍可記錄）
-      oppDamage: [0, 99],                           // 對手受到的傷害（到 10 判定勝利）
-      level: [CONFIG.minLevel, CONFIG.maxLevel],    // Leader 等級 1～10
-      skill: [0, 99]                                // 技能費用
-    };
-    const NAMES = { damage: '受到傷害', oppDamage: '對手受到傷害', level: 'Leader 等級', skill: '技能費用' };
+    // ===== 數值按鈕（傷害、等級、剩餘容量） =====
+    const LIMITS = { damage: [0, 99], level: [CONFIG.minLevel, CONFIG.maxLevel], used: [0, 99] };
 
-    // 檢查覺醒：等級升到覺醒等級時播放特效；降回覺醒等級以下則解除覺醒
-    function checkAwaken() {
-      if (state.awaken === null) return;
-      if (!state.awakened && state.level >= state.awaken) {
-        state.awakened = true;
-        addLog(`Leader 覺醒！（等級 ${state.level}）`, 'turn');
-        if (lvupActive) setTimeout(playAwaken, LVUP_MS - 200); // 先看完升級特效
-        else playAwaken();
-      } else if (state.awakened && state.level < state.awaken) {
-        state.awakened = false;
-        addLog('Leader 等級低於覺醒等級，解除覺醒');
-      }
-    }
-    document.querySelectorAll('button[data-action]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const field = btn.dataset.action;
+    PLAYERS.forEach(key => {
+      panels[key].addEventListener('click', e => {
+        // 結束回合
+        if (e.target.closest('.end-btn')) { if (activeOf() === key) nextTurn(); return; }
+
+        const btn = e.target.closest('[data-act]');
+        if (!btn) return;
+        const p = state.players[key];
+        let d = Number(btn.dataset.d);
+        let field = btn.dataset.act;
+        // 剩餘容量 −1＝已用 +1；剩餘容量 ＋1＝已用 −1（最多回到滿容量）
+        if (field === 'remain') { field = 'used'; d = -d; }
         const [lo, hi] = LIMITS[field];
-        const next = Math.min(hi, Math.max(lo, state[field] + Number(btn.dataset.delta)));
-        if (next === state[field]) return; // 到上下限就不動作
+        const next = Math.min(hi, Math.max(lo, p[field] + d));
+        if (next === p[field]) return; // 到上下限就不動作
         remember();
-        const diff = next - state[field];
-        state[field] = next;
-        addLog(`${NAMES[field]} ${diff > 0 ? '+' + diff : diff} → ${next}`);
-        if (field === 'level') checkAwaken();
-        if (field === 'damage' || field === 'oppDamage') checkResult();
+        const diff = next - p[field];
+        p[field] = next;
+        addLog(field === 'used'
+          ? `${NAME[key]} 剩餘容量 ${diff < 0 ? '+' + -diff : -diff} → ${remainOf(p)}`
+          : `${NAME[key]} ${field === 'damage' ? '受到傷害' : 'Leader 等級'} ${diff > 0 ? '+' + diff : diff} → ${next}`);
+        if (field === 'damage') checkResult();
+        if (field === 'level') checkAwaken(key, true);
         commit();
       });
     });
 
-    // 單位區格子：切換部署權、費用 +/−、清空
-    slotsEl.addEventListener('click', e => {
-      const slotEl = e.target.closest('.slot');
-      if (!slotEl) return;
-      // 點到 ＋/−/✕ 就執行該按鈕；點格子其他任何地方都視為切換部署狀態
-      const btn = e.target.closest('[data-slot-act]');
-      const act = btn ? btn.dataset.slotAct : 'toggle';
-      const i = Number(slotEl.dataset.index);
-      const sl = state.slots[i];
-      if ((act === 'minus' || act === 'clear') && sl.cost === 0) return; // 已經是 0 就不動作
-      remember();
-      if (act === 'toggle') {
-        sl.deployed = !sl.deployed;
-        addLog(`格子 ${i + 1} ${sl.deployed ? '部署／升級' : '取消部署'}`);
-      } else if (act === 'plus' || act === 'minus') {
-        sl.cost += act === 'plus' ? 1 : -1;
-        addLog(`格子 ${i + 1} 費用 ${act === 'plus' ? '+1' : '−1'} → ${sl.cost}`);
-      } else if (act === 'clear') {
-        addLog(`格子 ${i + 1} 清空（原費用 ${sl.cost}）`);
-        sl.cost = 0;
+    // ===== 覺醒 =====
+    // 等級到達覺醒等級時覺醒（animate：播放特效）；降回以下或改了設定則解除
+    function checkAwaken(key, animate) {
+      const p = state.players[key], aw = state.awaken[key];
+      const should = aw !== null && p.level >= aw;
+      if (should === p.awakened) return;
+      p.awakened = should;
+      if (should) {
+        addLog(`${NAME[key]} Leader 覺醒！（等級 ${p.level}）`, 'turn');
+        if (animate) playAwaken(key);
+      } else {
+        addLog(`${NAME[key]} Leader 解除覺醒`);
       }
-      commit();
+    }
+    const awakenTimers = {};
+    function playAwaken(key) {
+      const el = panels[key].querySelector('.awaken');
+      // 剛好在升級特效中：等升級特效播完再播
+      const delay = lvupEl.classList.contains('show') && lvupEl.parentElement === panels[key] ? LVUP_MS - 200 : 0;
+      clearTimeout(awakenTimers[key]);
+      awakenTimers[key] = setTimeout(() => {
+        el.querySelector('.aw-sub').textContent = `Leader 等級 ${state.players[key].level}`;
+        el.classList.remove('show');
+        void el.offsetWidth; // 重播動畫
+        el.classList.add('show');
+        if (navigator.vibrate) navigator.vibrate([60, 40, 120]);
+        awakenTimers[key] = setTimeout(() => el.classList.remove('show'), 2400);
+      }, delay);
+    }
+    // 點一下提早關閉覺醒特效
+    PLAYERS.forEach(key => {
+      panels[key].querySelector('.awaken').addEventListener('click', e => {
+        e.stopPropagation();
+        e.currentTarget.classList.remove('show');
+      });
     });
 
-    // 下一回合（依規則）：升級階段 Leader +1（最高 10）、
-    // 上回合的技能卡在結束階段送入棄牌區（技能費用歸零）、各格部署權恢復；單位費用保留
-    document.getElementById('nextTurnBtn').addEventListener('click', () => {
+    // ===== 回合切換 =====
+    // 結束回合：換下一位玩家，執行升級階段（Leader +1）；剩餘容量照雙方手動調整的保留
+    function nextTurn() {
       remember();
-      // 自己的回合結束：技能卡送入棄牌區（技能費用歸零）、各格部署權恢復
-      if (isMyTurn()) {
-        if (state.skill > 0) addLog(`技能區送入棄牌區（釋放費用 ${state.skill}）`);
-        state.skill = 0;
-        state.slots.forEach(sl => { sl.deployed = false; });
-      }
       state.turn += 1;
-      const mine = isMyTurn();
-      // 輪到自己：升級階段，Leader 升 1 級（最高到上限）
-      if (mine) levelUpPhase();
-      state.phase = startPhase();
-      const size = sizeOf(state);
-      addLog(mine
-        ? `第 ${state.turn} 回合・我的回合（等級 ${state.level}，容量 ${size}，剩餘 ${size - usedOf(state)}）`
-        : `第 ${state.turn} 回合・對手回合`, 'turn');
-      checkAwaken();
+      const now = activeOf();
+      levelUpPhase(now, true);
+      const p = state.players[now];
+      addLog(`第 ${state.turn} 回合・輪到${NAME[now]}行動（等級 ${p.level}，容量 ${sizeOf(p)}，剩餘 ${remainOf(p)}）`, 'turn');
       commit();
-      showToast(mine ? `第 ${state.turn} 回合・我的回合・Leader ${state.level} 級` : `第 ${state.turn} 回合・對手回合`);
+      showToast(`第 ${state.turn} 回合：輪到 ${FULL[now]} 行動`);
+    }
+
+    // 升級階段：Leader 往上一格（animate：是否播放特效）
+    function levelUpPhase(key, animate) {
+      const p = state.players[key];
+      const before = p.level;
+      p.level = Math.min(CONFIG.maxLevel, p.level + 1);
+      if (p.level !== before) addLog(`${NAME[key]}升級階段：Leader ${before} → ${p.level}`);
+      if (animate) playLevelUp(key, before, p.level);
+      checkAwaken(key, animate);
+    }
+
+    // 升級階段特效：在回合方的面板中央顯示 Leader 舊等級 → 新等級
+    let lvupTimer;
+    const LVUP_MS = 1500;
+    const lvupEl = document.getElementById('lvup');
+    function playLevelUp(key, from, to) {
+      panels[key].appendChild(lvupEl); // 放進該方面板，對方的特效也會跟著轉向
+      document.getElementById('lvupMain').innerHTML = from === to
+        ? `Leader ${to}`
+        : `Leader ${from}<span class="arrow">→</span>${to}`;
+      document.getElementById('lvupSub').textContent = from === to ? '已達最高等級' : `容量 ${sizeOf(state.players[key])}`;
+      lvupEl.classList.remove('show');
+      void lvupEl.offsetWidth; // 重播動畫
+      lvupEl.classList.add('show');
+      if (navigator.vibrate) navigator.vibrate(40);
+      clearTimeout(lvupTimer);
+      lvupTimer = setTimeout(() => lvupEl.classList.remove('show'), LVUP_MS);
+    }
+
+    // 目前的對局設定（重置、再來一局時沿用）
+    const currentSettings = () => ({ first: state.first, awaken: state.awaken });
+
+    // 開始新的一局（設定彈窗按「開始對局」或結算畫面按「再來一局」時）：
+    // 雙方 Leader 都從 1 級開始；先攻方的第 1 回合馬上執行升級階段
+    function newGame(settings, animate = true) {
+      state = freshState(settings);
+      state.started = true;
+      levelUpPhase(state.first, animate);
+      addLog(`新的一局・${FULL[state.first]}先開始`, 'turn');
+    }
+
+    // 準備新的一局但還沒開始：一定要在設定彈窗設定好才能開局
+    function prepareGame(settings) {
+      state = freshState(settings);
+      hideResult();
+      commit();
+      openSetup();
+    }
+
+    // 重置：先跳確認彈窗；確定後回到開局設定（沿用上一局的設定；按錯可以用「復原」救回來）
+    document.getElementById('resetBtn').addEventListener('click', () => openSheet('resetSheet'));
+    document.getElementById('resetConfirm').addEventListener('click', () => {
+      closeSheet('resetSheet');
+      remember();
+      prepareGame(currentSettings());
     });
 
-    // 一鍵重置：不跳確認框，按錯可以用「復原」救回來
-    document.getElementById('resetBtn').addEventListener('click', () => {
-      remember();
-      newGame({ color: state.color, awaken: state.awaken, first: state.first }); // 保留對局設定
-      commit();
-      showToast('已重置，按「復原」可以救回');
-    });
+    // ===== 下拉選單 =====
+    const menu = document.getElementById('menu');
+    const menuBtn = document.getElementById('menuBtn');
+    function setMenu(open) {
+      menu.classList.toggle('open', open);
+      menuBtn.setAttribute('aria-expanded', String(open));
+    }
+    menuBtn.addEventListener('click', () => setMenu(!menu.classList.contains('open')));
+    // 點了選項（打開對應彈窗）後收起選單
+    document.getElementById('menuList').addEventListener('click', e => { if (e.target.closest('button')) setMenu(false); });
+    // 選單開著時點其他任何地方：只收起選單，不觸發底下的按鈕（避免誤按傷害）
+    document.addEventListener('click', e => {
+      if (!menu.classList.contains('open') || menu.contains(e.target)) return;
+      setMenu(false);
+      e.stopPropagation();
+      e.preventDefault();
+    }, true);
 
     // 復原上一步
-    document.getElementById('undoBtn').addEventListener('click', () => {
-      if (!history.length) return;
-      state = JSON.parse(history.pop());
+    function undo() {
+      if (!history.length) { showToast('沒有可以復原的操作'); return; }
+      state = upgrade(JSON.parse(history.pop()));
       saveHistory();
       syncStats();     // 復原到尚未分出勝負時，把這局從戰績移除
-      hideResult();
       saveState();
       render();
-      if (!isConfigured()) openSetup();
-    });
+      // 依復原後的狀態決定要顯示什麼：還沒開局→開局設定；已分勝負→結算畫面
+      if (!state.started) { hideResult(); openSetup(); }
+      else {
+        closeSheet('setupSheet');
+        if (state.result) showResult(); else hideResult();
+      }
+    }
+    document.getElementById('undoBtn').addEventListener('click', undo);
 
     // ===== 面板開關 =====
     function openSheet(id) { document.getElementById(id).classList.add('show'); }
-    document.querySelectorAll('.sheet-mask:not(#setupSheet)').forEach(mask => {
-      // 點遮罩空白處或 × 關閉
+    function closeSheet(id) { document.getElementById(id).classList.remove('show', 'locked'); }
+    document.querySelectorAll('.sheet-mask').forEach(mask => {
+      // 點遮罩空白處、× 或取消關閉；開局設定（locked）不能關閉
       mask.addEventListener('click', e => {
+        if (mask.classList.contains('locked')) return;
         if (e.target === mask || e.target.hasAttribute('data-close')) mask.classList.remove('show');
       });
     });
 
     // ===== 對局紀錄 =====
-    // 把文字中的特殊字元轉義，避免被當成 HTML
     const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     function renderLog() {
       const list = document.getElementById('logList');
@@ -1158,30 +1026,26 @@
         list.innerHTML = '<li class="log-empty">還沒有紀錄</li>';
         return;
       }
-      // 新的在最上面
       list.innerHTML = state.log.slice().reverse().map(e =>
         e.type === 'turn'
           ? `<li class="turn-line">── ${esc(e.text)} ──</li>`
           : `<li><span class="t">第${e.turn}回</span><span>${esc(e.text)}</span></li>`
       ).join('');
     }
-    // 清除紀錄：只清紀錄，不動傷害、容量等數值；按錯可以用「復原」救回
     document.getElementById('clearLogBtn').addEventListener('click', () => {
-      if (!state.log.length) return; // 本來就是空的就不用動
+      if (!state.log.length) return;
       remember();
       state.log = [];
       commit();
       renderLog();
       showToast('已清除紀錄，按「復原」可以救回');
     });
-
     document.getElementById('logBtn').addEventListener('click', () => {
       renderLog();
       openSheet('logSheet');
     });
 
     // ===== 擲硬幣／擲骰子 =====
-    // 用加密等級亂數，結果比 Math.random 更均勻
     function randInt(n) {
       const a = new Uint32Array(1);
       crypto.getRandomValues(a);
@@ -1192,9 +1056,7 @@
     // 讓某一面朝向正前方所需的旋轉角度
     const FACE_ROT = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] };
 
-    // 建立一組擲硬幣／擲骰子（可放在不同地方各自運作）
-    // root：要放進去的容器；options.log：結果是否寫進對局紀錄
-    function makeDiceUI(root, options = {}) {
+    function makeDiceUI(root) {
       root.innerHTML = `
         <div class="stage mode-dice">
           <div class="coin-wrap"><div class="coin">
@@ -1212,7 +1074,6 @@
       const stage = q('.stage'), dieEl = q('.die'), coinEl = q('.coin'), wrap = q('.coin-wrap');
       const out = q('.dice-text'), sub = q('.dice-sub');
 
-      // 產生骰子六個面
       for (let n = 1; n <= 6; n++) {
         const face = document.createElement('div');
         face.className = `die-face f${n}`;
@@ -1225,8 +1086,8 @@
       }
 
       let rolling = false;
-      let dieTurns = 0;  // 累積圈數，讓每次都往同方向多轉幾圈
-      let coinAngle = 0; // 硬幣目前的角度
+      let dieTurns = 0;
+      let coinAngle = 0;
 
       // 切換骰子／硬幣：元素剛顯示的同一瞬間改角度不會有動畫，所以先強制計算樣式
       function setMode(mode) {
@@ -1235,17 +1096,15 @@
         getComputedStyle(dieEl).transform;
         getComputedStyle(coinEl).transform;
       }
-
-      // 動畫結束後顯示結果（主畫面的會寫進紀錄，但不算可復原的操作）
+      // 動畫結束後顯示結果，寫進紀錄（不算可復原的操作）
       function finish(text, subText, logText) {
         out.textContent = text;
         sub.textContent = subText;
-        if (options.log) { addLog(logText); saveState(); }
+        addLog(logText);
+        saveState();
         if (navigator.vibrate) navigator.vibrate(30);
         rolling = false;
       }
-
-      // 擲骰子：先決定點數，再讓立方體轉到那一面
       function rollDice() {
         if (rolling) return;
         rolling = true;
@@ -1253,13 +1112,11 @@
         out.textContent = '';
         sub.textContent = '擲骰子中…';
         const n = randInt(6) + 1;
-        dieTurns += 2 + randInt(2); // 每次多轉 2～3 圈
+        dieTurns += 2 + randInt(2);
         const [rx, ry] = FACE_ROT[n];
         dieEl.style.transform = `rotateX(${rx + 360 * dieTurns}deg) rotateY(${ry + 360 * dieTurns}deg)`;
         setTimeout(() => finish(`${n} 點`, '骰子點數（1～6）', `擲骰子：${n}`), 1250);
       }
-
-      // 擲硬幣：往上拋並翻轉多圈，最後停在正面（0°）或反面（180°）
       function flipCoin() {
         if (rolling) return;
         rolling = true;
@@ -1270,122 +1127,106 @@
         coinAngle = coinAngle - (coinAngle % 360) + 360 * 5 + (heads ? 0 : 180);
         coinEl.style.transform = `rotateY(${coinAngle}deg)`;
         wrap.classList.remove('toss');
-        void wrap.offsetWidth; // 重播拋起動畫
+        void wrap.offsetWidth;
         wrap.classList.add('toss');
         const result = heads ? '正面' : '反面';
         setTimeout(() => finish(result, '硬幣結果', `擲硬幣：${result}`), 1250);
       }
-
       q('[data-roll="coin"]').addEventListener('click', flipCoin);
       q('[data-roll="dice"]').addEventListener('click', rollDice);
     }
-
-    makeDiceUI(document.getElementById('diceMain'), { log: true });   // 主畫面：結果寫進紀錄
-    makeDiceUI(document.getElementById('diceSetup'), { log: false }); // 設定畫面：對局還沒開始，不記錄
+    makeDiceUI(document.getElementById('diceMain'));
     document.getElementById('diceBtn').addEventListener('click', () => openSheet('diceSheet'));
 
-    // ===== 離線可用：註冊 Service Worker（只在 https 下有效，GitHub Pages 符合） =====
-    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-      navigator.serviceWorker.register('sw.js').catch(() => { /* 註冊失敗就照常線上使用 */ });
-    }
-
-    // 底部短暫提示
-    let toastTimer;
-    function showToast(text) {
-      const t = document.getElementById('toast');
-      t.textContent = text;
-      t.classList.add('show');
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => t.classList.remove('show'), 1500);
-    }
-
-    // 對局中保持螢幕不熄滅（需要 https，GitHub Pages 符合；不支援的瀏覽器會略過）
-    async function keepScreenOn() {
-      try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); }
-      catch (e) { /* 不支援或被拒絕就算了 */ }
-    }
-    keepScreenOn();
-    // 切到別的 App 再回來時要重新申請
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') keepScreenOn();
-    });
-
-    // ===== 對局設定 =====
-    const isConfigured = () => !!state.color && state.awaken !== null && !!state.first;
-
-    // 依屬性套用主題色與標題徽章
-    function applyTheme() {
-      const a = ATTRS[state.color];
-      const root = document.documentElement.style;
-      root.setProperty('--accent', a ? a.color : '#3b8cf0');
-      root.setProperty('--accent-text', a ? a.text : '#fff');
-      document.getElementById('attrBadge').innerHTML = a ? `${iconHTML(state.color)}<span class="attr-name">${a.name}</span>` : '';
-      document.querySelector('meta[name="theme-color"]').setAttribute('content', a ? a.color : '#111318');
-    }
-
-    // 建立屬性選項與 0～10 的覺醒等級選項
-    const attrList = document.getElementById('attrList');
-    attrList.innerHTML = Object.entries(ATTRS).map(([key, a]) =>
-      `<li data-key="${key}" style="border-left-color:${a.color}">${iconHTML(key)}<span>${a.name}</span><span class="en">${a.en}</span></li>`
-    ).join('');
-    const awakenSelect = document.getElementById('awakenSelect');
-    for (let lv = CONFIG.minAwaken; lv <= CONFIG.maxLevel; lv++) { // 覺醒等級選項：3～10
-      awakenSelect.insertAdjacentHTML('beforeend', `<option value="${lv}">覺醒等級 ${lv}</option>`);
-    }
-
-    let pendingColor = null; // 設定面板裡暫選的屬性（按套用才生效）
-    let pendingFirst = null; // 設定面板裡暫選的先後攻
+    // ===== 設定 =====
+    // 彈窗裡暫選的值，按「套用／開始對局」才生效；undefined＝還沒選
+    let pendingFirst = null;
+    let pendingAwaken = { me: undefined, opp: undefined };
     const orderSeg = document.getElementById('orderSeg');
-    function showPendingFirst() {
+    const awakenGrids = document.querySelectorAll('.lv-grid');
+    const setupSheet = document.getElementById('setupSheet');
+    const isLocked = () => setupSheet.classList.contains('locked');
+    awakenGrids.forEach(grid => {
+      grid.innerHTML = AWAKEN_LEVELS.map(lv =>
+        `<button type="button" data-lv="${lv ?? ''}" class="${lv === null ? 'none' : ''}">${lv === null ? '不設定' : lv}</button>`).join('');
+      grid.addEventListener('click', e => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        pendingAwaken[grid.dataset.awaken] = b.dataset.lv === '' ? null : Number(b.dataset.lv);
+        showPending();
+      });
+    });
+    function showPending() {
       orderSeg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.order === pendingFirst));
-      updateApply();
+      awakenGrids.forEach(grid => {
+        const v = pendingAwaken[grid.dataset.awaken];
+        grid.querySelectorAll('button').forEach(b => b.classList.toggle('on', v !== undefined && b.dataset.lv === String(v ?? '')));
+      });
+      const apply = document.getElementById('setupApply');
+      const note = document.getElementById('setupNote');
+      if (isLocked()) {
+        // 開局設定：三項都要選好才能開始
+        const missing = [!pendingFirst && '誰先開始', pendingAwaken.me === undefined && '藍方覺醒等級',
+                         pendingAwaken.opp === undefined && '紅方覺醒等級'].filter(Boolean);
+        apply.disabled = missing.length > 0;
+        apply.textContent = '開始對局';
+        note.textContent = missing.length ? `還沒選：${missing.join('、')}` : '設定完成，按「開始對局」。';
+      } else {
+        const willReset = pendingFirst !== state.first;
+        apply.disabled = false;
+        apply.textContent = willReset ? '套用並重置' : '套用';
+        note.textContent = willReset
+          ? '改了誰先開始，套用時會重置對局（可用「復原」救回）。'
+          : '只改覺醒等級不會重置對局。';
+      }
     }
     orderSeg.addEventListener('click', e => {
       const b = e.target.closest('button');
       if (!b) return;
       pendingFirst = b.dataset.order;
-      showPendingFirst();
+      showPending();
     });
-    const attrDD = document.getElementById('attrDD');
-    function showPendingColor() {
-      const a = ATTRS[pendingColor];
-      document.getElementById('attrBtn').innerHTML = a
-        ? `${iconHTML(pendingColor)}<span>${a.name}</span><span class="en">${a.en}</span>`
-        : '<span class="placeholder">請選擇屬性</span>';
-      attrList.querySelectorAll('li').forEach(li => li.classList.toggle('selected', li.dataset.key === pendingColor));
-      updateApply();
-    }
-    // 兩項都選好才能按「開始／套用」
-    function updateApply() {
-      document.getElementById('setupApply').disabled = !(pendingColor && awakenSelect.value !== '' && pendingFirst);
-      awakenSelect.classList.toggle('unset', awakenSelect.value === '');
-    }
-
-    // 打開設定面板；尚未設定過時不能取消
+    // 打開設定彈窗：對局還沒開始時是「開局設定」，必須設定好才能關閉
     function openSetup() {
-      pendingColor = state.color;
+      const locked = !state.started;
+      setupSheet.classList.toggle('locked', locked);
+      document.getElementById('setupTitle').textContent = locked ? '開局設定' : '對局設定';
       pendingFirst = state.first;
-      awakenSelect.value = state.awaken === null ? '' : String(state.awaken);
-      showPendingColor();
-      showPendingFirst();
-      const locked = !isConfigured();
-      document.getElementById('setupActions').classList.toggle('locked', locked);
-      document.getElementById('setupApply').textContent = locked ? '開始對局' : '套用並重置';
-      document.getElementById('setupNote').textContent = locked
-        ? '三項都設定好才能開始使用計數器。'
-        : '套用設定會重置目前的對局（可用「復原」救回）。';
-      attrDD.classList.remove('open');
-      document.getElementById('diceBox').classList.remove('open');
-      phaseToggle.checked = phasesOn();
+      // 第一次（從沒設定過）全部留空，逼雙方自己選；之後沿用上一局的設定
+      pendingAwaken = state.first ? { ...state.awaken } : { me: undefined, opp: undefined };
+      showPending();
       resetWipeBtn();
-      document.getElementById('setupStats').textContent = locked ? '' : statsText();
-      document.getElementById('wipeBtn').classList.toggle('hidden', locked);
-      document.getElementById('setupSheet').classList.add('show');
+      document.getElementById('setupUndo').hidden = !(locked && history.length);
+      document.getElementById('setupStats').textContent = statsText();
+      openSheet('setupSheet');
     }
-    function closeSetup() { document.getElementById('setupSheet').classList.remove('show'); }
+    document.getElementById('setupBtn').addEventListener('click', openSetup);
+    document.getElementById('setupUndo').addEventListener('click', undo);
+    document.getElementById('setupApply').addEventListener('click', () => {
+      if (!pendingFirst || pendingAwaken.me === undefined || pendingAwaken.opp === undefined) return;
+      const awText = k => pendingAwaken[k] === null ? '不設定' : pendingAwaken[k];
+      if (!state.started) {
+        // 開局
+        newGame({ first: pendingFirst, awaken: pendingAwaken });
+        showToast(`對局開始：${FULL[pendingFirst]}先開始`);
+      } else if (pendingFirst !== state.first) {
+        // 對局中換人先開始：重新開一局
+        remember();
+        newGame({ first: pendingFirst, awaken: pendingAwaken });
+        showToast(`${FULL[pendingFirst]}先開始・新的一局`);
+      } else {
+        remember();
+        // 只改覺醒等級：保留對局，依目前等級更新覺醒狀態（不播特效）
+        state.awaken = cleanAwaken(pendingAwaken);
+        PLAYERS.forEach(k => checkAwaken(k, false));
+        showToast('已更新覺醒等級');
+      }
+      addLog(`對局設定：${NAME[state.first]}先開始，藍方覺醒 ${awText('me')}，紅方覺醒 ${awText('opp')}`, 'turn');
+      commit();
+      closeSheet('setupSheet');
+    });
 
-    // ===== 清除存檔 =====
-    // 無法復原，所以要按兩次：第一次變成確認狀態，3 秒內再按一次才清除
+    // 清除存檔：無法復原，所以要按兩次（3 秒內）
     const wipeBtn = document.getElementById('wipeBtn');
     let wipeTimer;
     function resetWipeBtn() {
@@ -1402,247 +1243,118 @@
       }
       resetWipeBtn();
       try {
-        localStorage.removeItem(CONFIG.storageKey);
-        localStorage.removeItem(CONFIG.statsKey); // 戰績也一起清除
+        [CONFIG.storageKey, CONFIG.statsKey, HISTORY_KEY, 'nivel-counter-prefs-v1'].forEach(k => localStorage.removeItem(k));
       } catch (e) { /* 無法存取就略過 */ }
-      hideResult();
-      history.length = 0;   // 復原紀錄也一起清掉
-      try { localStorage.removeItem(HISTORY_KEY); localStorage.removeItem(PREFS_KEY); } catch (e) { /* 忽略 */ }
-      prefs = {};
-      state = freshState(); // 不帶任何設定 → 回到必填的設定畫面
-      saveState();
-      render();
-      openSetup();
+      history.length = 0;
+      prepareGame({});   // 全部清空，回到必填的開局設定
       showToast('已清除存檔');
     });
 
-    document.getElementById('attrBtn').addEventListener('click', () => attrDD.classList.toggle('open'));
-    attrList.addEventListener('click', e => {
-      const li = e.target.closest('li');
-      if (!li) return;
-      pendingColor = li.dataset.key;
-      attrDD.classList.remove('open');
-      showPendingColor();
-    });
-    awakenSelect.addEventListener('change', updateApply);
-    document.getElementById('setupBtn').addEventListener('click', openSetup);
-    document.getElementById('setupCancel').addEventListener('click', () => { if (isConfigured()) closeSetup(); });
-    // 點設定面板以外的區域關閉（等同取消）；尚未完成設定時不能關閉
-    document.getElementById('setupSheet').addEventListener('click', e => {
-      if (e.target === e.currentTarget && isConfigured()) closeSetup();
-    });
-
-    // 套用設定：一律重置對局（第一次設定以外都可用「復原」救回）
-    document.getElementById('setupApply').addEventListener('click', () => {
-      if (!pendingColor || awakenSelect.value === '' || !pendingFirst) return;
-      if (isConfigured()) remember();
-      const awaken = Number(awakenSelect.value);
-      const orderName = pendingFirst === 'first' ? '先攻' : '後攻';
-      state = freshState({ color: pendingColor, awaken, first: pendingFirst });
-      addLog(`對局設定：${ATTRS[pendingColor].name}屬性，覺醒等級 ${awaken}，${orderName}（已重置）`, 'turn');
-      newGame({ color: pendingColor, awaken, first: pendingFirst }, true);
-      commit();
-      closeSetup();
-      showToast(`${ATTRS[pendingColor].name}屬性・覺醒 ${awaken}・${orderName}`);
-    });
-
-    // ===== 覺醒特效 =====
-    let awakenTimer;
-    function playAwaken() {
-      const el = document.getElementById('awaken');
-      const a = ATTRS[state.color];
-      document.getElementById('awIcon').innerHTML = `<svg viewBox="0 0 24 24" style="color:${a.color}">${a.svg}</svg>`;
-      document.getElementById('awSub').textContent = `${a.name}屬性 Leader・等級 ${state.level}`;
-      // 重新產生向外飛散的光點，每次方向隨機
-      el.querySelectorAll('.spark').forEach(sp => sp.remove());
-      for (let i = 0; i < 28; i++) {
-        const sp = document.createElement('span');
-        sp.className = 'spark';
-        const ang = Math.random() * Math.PI * 2, dist = 140 + Math.random() * 220;
-        sp.style.setProperty('--dx', `${Math.cos(ang) * dist}px`);
-        sp.style.setProperty('--dy', `${Math.sin(ang) * dist}px`);
-        sp.style.animationDelay = `${Math.random() * .3}s`;
-        el.appendChild(sp);
-      }
-      // 重播動畫：先拿掉 class、強制重新計算，再加回去
-      el.classList.remove('show');
-      void el.offsetWidth;
-      el.classList.add('show');
-      if (navigator.vibrate) navigator.vibrate([60, 40, 120]);
-      clearTimeout(awakenTimer);
-      awakenTimer = setTimeout(() => el.classList.remove('show'), 2800);
-    }
-    // 點一下提早關閉特效
-    document.getElementById('awaken').addEventListener('click', e => e.currentTarget.classList.remove('show'));
-
-    // ===== 升級階段與新的一局 =====
-    // 升級階段：Leader 往上一格
-    function levelUpPhase() {
-      const before = state.level;
-      state.level = Math.min(CONFIG.maxLevel, state.level + 1);
-      if (state.level !== before) addLog(`升級階段：Leader ${before} → ${state.level}`);
-      playLevelUp(before, state.level);
-    }
-
-    // 升級階段特效：顯示 Leader 舊等級 → 新等級，結束後自動切到主要階段
-    let lvupTimer;
-    let lvupActive = false; // 特效進行中（覺醒特效會等它結束再播）
-    const LVUP_MS = 1500;
-    function playLevelUp(from, to) {
-      const el = document.getElementById('lvup');
-      document.getElementById('lvupMain').innerHTML = from === to
-        ? `Leader ${to}`
-        : `Leader ${from}<span class="arrow">→</span>${to}`;
-      document.getElementById('lvupSub').textContent = from === to
-        ? '已達最高等級'
-        : `容量 ${sizeOf(state)}`;
-      el.classList.remove('show');
-      void el.offsetWidth; // 重播動畫
-      el.classList.add('show');
-      lvupActive = true;
-      if (navigator.vibrate) navigator.vibrate(40);
-      clearTimeout(lvupTimer);
-      lvupTimer = setTimeout(() => {
-        el.classList.remove('show');
-        lvupActive = false;
-        renderPhases(); // 特效結束：階段提示切到主要階段
-      }, LVUP_MS);
-    }
-    // 開始新的一局：雙方 Leader 都從 1 級開始；先攻的第 1 回合就是自己的回合，所以馬上執行升級階段
-    // keepLog：保留剛寫入的設定紀錄
-    function newGame(settings, keepLog = false) {
-      const log = keepLog ? state.log : [];
-      state = freshState(settings);
-      state.log = log;
-      if (isMyTurn(1)) levelUpPhase();
-      state.phase = startPhase();
-      checkAwaken();
-    }
-
     // ===== 勝負判定 =====
-    // 自己受到 10 點傷害＝敗北；對手受到 10 點傷害＝勝利
+    // 哪一方受到 10 點傷害，另一方就獲勝
     function checkResult() {
-      const now = state.damage >= CONFIG.maxDamage ? 'lose'
-                : state.oppDamage >= CONFIG.maxDamage ? 'win' : null;
+      const { me, opp } = state.players;
+      const now = me.damage >= CONFIG.maxDamage ? 'opp'
+                : opp.damage >= CONFIG.maxDamage ? 'me' : null;
       if (now === state.result) return;
       state.result = now;
       syncStats();
       if (now) {
-        addLog(now === 'win' ? '對局結束：勝利' : '對局結束：敗北', 'turn');
+        addLog(`對局結束：${NAME[now]}勝利`, 'turn');
         showResult();
       }
     }
 
     // ===== 戰績（另外存放，重置對局不會清除）=====
     function loadStats() {
-      try { return JSON.parse(localStorage.getItem(CONFIG.statsKey)) || []; } catch (e) { return []; }
+      try {
+        const list = JSON.parse(localStorage.getItem(CONFIG.statsKey)) || [];
+        // 舊版單人戰績：win＝我方勝、lose＝對方勝
+        return list.map(r => r.winner ? r : { ...r, winner: r.result === 'win' ? 'me' : 'opp' });
+      } catch (e) { return []; }
     }
     // 依目前這局的結果更新戰績：同一局只會有一筆，復原後取消勝負會移除
     function syncStats() {
-      let list = loadStats().filter(r => r.id !== state.id);
+      const list = loadStats().filter(r => r.id !== state.id);
       if (state.result) {
-        list.push({ id: state.id, result: state.result, color: state.color, first: state.first,
+        list.push({ id: state.id, winner: state.result, first: state.first,
                     turns: state.turn, date: new Date().toISOString().slice(0, 10) });
       }
       try { localStorage.setItem(CONFIG.statsKey, JSON.stringify(list.slice(-500))); } catch (e) { /* 忽略 */ }
     }
-    // 戰績文字：總計，以及目前屬性的勝敗
     function statsText() {
       const list = loadStats();
       if (!list.length) return '還沒有戰績';
-      const wl = arr => `${arr.filter(r => r.result === 'win').length} 勝 ${arr.filter(r => r.result === 'lose').length} 敗`;
-      const same = list.filter(r => r.color === state.color);
-      const a = ATTRS[state.color];
-      return `戰績：總計 ${wl(list)}` + (a ? `｜${a.name} ${wl(same)}` : '');
+      const n = w => list.filter(r => r.winner === w).length;
+      return `戰績：藍方（我方）${n('me')} 勝｜紅方（對方）${n('opp')} 勝`;
     }
 
     // ===== 結算畫面 =====
     function showResult() {
-      const win = state.result === 'win';
+      const w = state.result;
       const el = document.getElementById('result');
-      el.classList.remove('win', 'lose');
-      el.classList.add(win ? 'win' : 'lose');
-      document.getElementById('resultTitle').textContent = win ? '勝利' : '敗北';
-      const a = ATTRS[state.color];
+      el.classList.remove('me', 'opp');
+      el.classList.add(w);
+      document.getElementById('resultTitle').textContent = `${NAME[w]}勝利`;
       document.getElementById('resultSub').textContent =
-        `${a ? a.name + '屬性・' : ''}${state.first === 'first' ? '先攻' : '後攻'}・第 ${state.turn} 回合結束`;
+        `${FULL[w]}獲勝・${NAME[other(w)]}受到 ${CONFIG.maxDamage} 點傷害\n${NAME[state.first]}先開始・第 ${state.turn} 回合結束`;
+      const { me, opp } = state.players;
       document.getElementById('resultGrid').innerHTML = `
-        <div>我方受到傷害<b>${state.damage}</b></div>
-        <div>對手受到傷害<b>${state.oppDamage}</b></div>
-        <div>Leader 等級<b>${state.level}</b></div>
-        <div>覺醒<b>${state.awakened ? '已覺醒' : '未覺醒'}</b></div>`;
+        <div>藍方受到傷害<b>${me.damage}</b></div>
+        <div>紅方受到傷害<b>${opp.damage}</b></div>
+        <div>藍方 Leader<b>${me.level}</b></div>
+        <div>紅方 Leader<b>${opp.level}</b></div>`;
       document.getElementById('resultStats').textContent = statsText();
       el.classList.add('show');
-      if (navigator.vibrate) navigator.vibrate(win ? [80, 60, 80, 60, 200] : [300]);
+      if (navigator.vibrate) navigator.vibrate([80, 60, 80, 60, 200]);
     }
     function hideResult() { document.getElementById('result').classList.remove('show'); }
-    // 回到計數器：關閉結算畫面（例如按錯了，可以再用「復原」）
-    document.getElementById('resultBack').addEventListener('click', hideResult);
-    // 再來一局：保留屬性、覺醒等級、先後攻，重新開始
+    // 分出勝負後只能二選一：重新設定（回到開局設定）或再來一局（沿用設定直接開始）
+    document.getElementById('resultReset').addEventListener('click', () => {
+      remember();
+      prepareGame(currentSettings());
+    });
     document.getElementById('resultAgain').addEventListener('click', () => {
       remember();
-      newGame({ color: state.color, awaken: state.awaken, first: state.first });
+      newGame(currentSettings());
       commit();
       hideResult();
-      showToast('新的一局開始');
+      showToast(`新的一局：${FULL[state.first]}先開始`);
     });
+    // 按錯傷害導致結束時，可以復原回上一步
+    document.getElementById('resultUndo').addEventListener('click', undo);
 
-    // ===== 偏好設定（不跟著對局重置，只有清除存檔會清掉）=====
-    const PREFS_KEY = 'nivel-counter-prefs-v1';
-    let prefs = (() => { try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch (e) { return {}; } })();
-    // 階段提示：預設開啟，只有在設定裡關掉才會關閉
-    const phasesOn = () => prefs.phases !== false;
-    function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) { /* 忽略 */ } }
-
-    // ===== 階段提示 =====
-    const PHASES = ['升級', '抽牌', '主要', '攻擊', '結束'];
-    // 先攻的第 1 回合不抽牌
-    const skipDraw = () => state.first === 'first' && state.turn === 1;
-    // 輪到自己時：升級階段自動完成（播特效），之後直接切到主要階段
-    function startPhase() { return 2; }
-    const phasesEl = document.getElementById('phases');
-    phasesEl.innerHTML = PHASES.map((name, i) => `<button type="button" data-phase="${i}">${name}</button>`).join('');
-    function renderPhases() {
-      const on = phasesOn() && isConfigured();
-      phasesEl.classList.toggle('show', on);
-      document.getElementById('app').classList.toggle('has-phases', on); // 讓版面知道要壓縮
-      if (!on) return;
-      const mine = isMyTurn();
-      const showing = mine && lvupActive; // 升級特效進行中
-      const now = showing ? 0 : (typeof state.phase === 'number' ? state.phase : startPhase());
-      phasesEl.classList.toggle('opp-turn', !mine);
-      phasesEl.querySelectorAll('button').forEach((b, i) => {
-        b.classList.toggle('flash', showing && i === 0);
-        b.classList.toggle('now', mine && i === now && !showing);
-        b.classList.toggle('done', mine && i < now);
-        b.classList.toggle('skip', i === 1 && skipDraw());
-      });
+    // ===== 其他 =====
+    let toastTimer;
+    function showToast(text) {
+      const t = document.getElementById('toast');
+      t.textContent = text;
+      t.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove('show'), 1500);
     }
-    // 點階段：在自己的回合中切到該階段（只是提示，不影響數值，所以不列入復原）
-    phasesEl.addEventListener('click', e => {
-      const b = e.target.closest('[data-phase]');
-      if (!b || !isMyTurn()) return;
-      let i = Number(b.dataset.phase);
-      if (i === 1 && skipDraw()) i = 2;
-      state.phase = Math.max(i, 1); // 升級階段已自動完成，不會退回
-      saveState();
-      renderPhases();
+
+    // 離線可用：註冊 Service Worker（只在 https 下有效，GitHub Pages 符合）
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      navigator.serviceWorker.register('sw.js').catch(() => { /* 註冊失敗就照常線上使用 */ });
+    }
+
+    // 對局中保持螢幕不熄滅
+    async function keepScreenOn() {
+      try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); }
+      catch (e) { /* 不支援或被拒絕就算了 */ }
+    }
+    keepScreenOn();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') keepScreenOn();
     });
 
-    // 設定畫面：階段提示開關（立即生效，不會重置對局）
-    const phaseToggle = document.getElementById('phaseToggle');
-    phaseToggle.checked = phasesOn();
-    phaseToggle.addEventListener('change', () => {
-      prefs.phases = phaseToggle.checked;
-      savePrefs();
-      renderPhases();
-    });
-    // 設定畫面：擲骰區預設收起，點一下展開
-    document.getElementById('diceToggle').addEventListener('click', () =>
-      document.getElementById('diceBox').classList.toggle('open'));
-
+    // ===== 開始：有進行中的對局就接著用；沒有就先跳出開局設定（設定好才能開局） =====
+    const saved = loadState();
+    if (saved) state = saved;
     render();
-    if (!isConfigured()) openSetup(); // 第一次使用：先完成設定才能開始
+    if (!state.started) openSetup();
+    else if (state.result) showResult(); // 上次已分出勝負：一定要重新設定或再來一局
   </script>
 </body>
 </html>

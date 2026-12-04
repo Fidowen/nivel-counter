@@ -2,7 +2,7 @@
 // 策略：有網路時先抓最新版（同時更新快取），沒網路時改用快取，
 // 所以更新網站後，大家有網路時重新整理就會拿到新版。
 
-const CACHE = 'nivel-counter-v2';          // 快取名稱；大改版時可以改版號
+const CACHE = 'nivel-counter-v4';          // 快取名稱；大改版時可以改版號
 const FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png']; // 要預先存起來的檔案
 
 // 安裝：把必要檔案先存進快取
