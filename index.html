@@ -444,7 +444,7 @@
     .result-grid div { background: rgba(255,255,255,.06); border-radius: 12px; padding: 8px 4px; font-size: 12px; opacity: .9; }
     .result-grid b { display: block; font-size: 22px; margin-top: 2px; }
     .result-stats { font-size: 14px; line-height: 1.7; opacity: .85; margin-bottom: 14px; }
-    .result-actions { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
+    .result-actions { display: grid; grid-template-columns: 1fr; gap: 10px; }
 
     /* ===== 升級階段特效：出現在回合方的面板中央（不擋操作，約 1.5 秒自動消失） ===== */
     .lvup {
@@ -633,8 +633,7 @@
       <div class="result-grid" id="resultGrid"></div>
       <div class="result-stats" id="resultStats"></div>
       <div class="result-actions">
-        <button class="ctrl-btn" id="resultReset" type="button">重新設定</button>
-        <button class="ctrl-btn primary" id="resultAgain" type="button">再來一局</button>
+        <button class="ctrl-btn primary" id="resultReset" type="button">重新設定</button>
       </div>
       <button class="link-btn" id="resultUndo" type="button">↶ 傷害按錯了？復原上一步</button>
     </div>
@@ -684,6 +683,7 @@
       return {
         first: PLAYERS.includes(settings.first) ? settings.first : null, // 還沒設定時是 null
         awaken: cleanAwaken(settings.awaken),
+        awakenKept: !!settings.keepAwaken, // 開局設定時是否帶入這組覺醒等級（結束後重新設定用）
         started: false,  // 在設定彈窗按「開始對局」後才開始
         id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), // 每局的編號，戰績用
         result: null,  // 勝方：'me'、'opp' 或 null（進行中）
@@ -981,9 +981,6 @@
       lvupTimer = setTimeout(() => lvupEl.classList.remove('show'), LVUP_MS);
     }
 
-    // 目前的對局設定（重置、再來一局時沿用）
-    const currentSettings = () => ({ first: state.first, awaken: state.awaken });
-
     // 開始新的一局（設定彈窗按「開始對局」或結算畫面按「再來一局」時）：
     // 雙方 Leader 都從 1 級開始；先攻方的第 1 回合馬上執行升級階段
     function newGame(settings, animate = true) {
@@ -1230,8 +1227,8 @@
       setupSheet.classList.toggle('locked', locked);
       document.getElementById('setupTitle').textContent = locked ? '開局設定' : '對局設定';
       pendingFirst = state.first;
-      // 第一次（從沒設定過）全部留空，逼雙方自己選；之後沿用上一局的設定
-      pendingAwaken = state.first ? { ...state.awaken } : { me: undefined, opp: undefined };
+      // 第一次或重置全部：全部留空，逼雙方自己選；結束後重新設定：只留空先後攻，覺醒等級帶入
+      pendingAwaken = state.first || state.awakenKept ? { ...state.awaken } : { me: undefined, opp: undefined };
       showPending();
       resetWipeBtn();
       document.getElementById('setupUndo').hidden = !(locked && history.length);
@@ -1347,17 +1344,10 @@
       if (navigator.vibrate) navigator.vibrate([80, 60, 80, 60, 200]);
     }
     function hideResult() { document.getElementById('result').classList.remove('show'); }
-    // 分出勝負後只能二選一：重新設定（回到開局設定）或再來一局（沿用設定直接開始）
+    // 分出勝負後只能按「重新設定」：先後攻清空要重選，雙方覺醒等級保留；沒選好不能開局
     document.getElementById('resultReset').addEventListener('click', () => {
       remember();
-      prepareGame(currentSettings());
-    });
-    document.getElementById('resultAgain').addEventListener('click', () => {
-      remember();
-      newGame(currentSettings());
-      commit();
-      hideResult();
-      showToast(`新的一局：${FULL[state.first]}先開始`);
+      prepareGame({ awaken: state.awaken, keepAwaken: true });
     });
     // 按錯傷害導致結束時，可以復原回上一步
     document.getElementById('resultUndo').addEventListener('click', undo);
