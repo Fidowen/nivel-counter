@@ -1376,7 +1376,7 @@
         : '套用設定會重置目前的對局（可用「復原」救回）。';
       attrDD.classList.remove('open');
       document.getElementById('diceBox').classList.remove('open');
-      phaseToggle.checked = !!prefs.phases;
+      phaseToggle.checked = phasesOn();
       resetWipeBtn();
       document.getElementById('setupStats').textContent = locked ? '' : statsText();
       document.getElementById('wipeBtn').classList.toggle('hidden', locked);
@@ -1590,6 +1590,8 @@
     // ===== 偏好設定（不跟著對局重置，只有清除存檔會清掉）=====
     const PREFS_KEY = 'nivel-counter-prefs-v1';
     let prefs = (() => { try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch (e) { return {}; } })();
+    // 階段提示：預設開啟，只有在設定裡關掉才會關閉
+    const phasesOn = () => prefs.phases !== false;
     function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) { /* 忽略 */ } }
 
     // ===== 階段提示 =====
@@ -1601,7 +1603,7 @@
     const phasesEl = document.getElementById('phases');
     phasesEl.innerHTML = PHASES.map((name, i) => `<button type="button" data-phase="${i}">${name}</button>`).join('');
     function renderPhases() {
-      const on = !!prefs.phases && isConfigured();
+      const on = phasesOn() && isConfigured();
       phasesEl.classList.toggle('show', on);
       document.getElementById('app').classList.toggle('has-phases', on); // 讓版面知道要壓縮
       if (!on) return;
@@ -1629,7 +1631,7 @@
 
     // 設定畫面：階段提示開關（立即生效，不會重置對局）
     const phaseToggle = document.getElementById('phaseToggle');
-    phaseToggle.checked = !!prefs.phases;
+    phaseToggle.checked = phasesOn();
     phaseToggle.addEventListener('change', () => {
       prefs.phases = phaseToggle.checked;
       savePrefs();
