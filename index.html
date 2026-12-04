@@ -63,14 +63,19 @@
     .tool-btn:active { background: #2c303b; }
     .app > * { min-width: 0; }  /* 防止內容把版面撐寬 */
     .title-row { gap: 8px; }
-    .title-left { min-width: 0; white-space: nowrap; }
+    .tools { flex: none; white-space: nowrap; }
+    .title-left { min-width: 0; white-space: nowrap; overflow: hidden; }
     /* 窄螢幕：工具按鈕只留圖示 */
     @media (max-width: 380px) {
+      .title-left, .tools { gap: 5px; }
+      .tools .tool-btn { padding: 5px 9px; font-size: 15px; }
       .stats .stat { grid-template-columns: 38px minmax(0, 1fr) 38px; } /* 提高優先權，蓋過後面的一般設定 */
       .stats .stat .label { font-size: 11px; }
     }
-    @media (max-width: 420px) {
+    @media (max-width: 480px) {
       .tool-lbl { display: none; }
+      .attr-name { display: none; }          /* 屬性徽章只留圖示 */
+      .attr-badge { padding: 3px 5px; }
       .tool-btn { padding: 6px 11px; font-size: 16px; }
     }
     .lost-text { color: #ffb3b3; font-weight: 700; font-size: 18px; }
@@ -406,6 +411,14 @@
     .setup-actions { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; margin-top: 4px; }
     .setup-actions.locked { grid-template-columns: 1fr; }
     .setup-actions.locked #setupCancel { display: none; }
+    /* 清除存檔：尚未設定時隱藏；第一次按下後變成紅色確認狀態 */
+    .wipe-btn {
+      margin-top: 2px;
+      border: 1px solid #5a3a3a; background: transparent; color: #ff9b9b;
+      border-radius: 12px; padding: 10px; font-size: 14px;
+    }
+    .wipe-btn.confirm { background: #c43c3c; border-color: #c43c3c; color: #fff; font-weight: 700; }
+    .wipe-btn.hidden { display: none; }
     .ctrl-btn:disabled { opacity: .4; }
 
     /* ===== 覺醒特效（全螢幕） ===== */
@@ -462,6 +475,7 @@
 
     /* 先後攻標籤（標題列） */
     .order-tag { font-size: 12px; padding: 2px 7px; border-radius: 6px; background: rgba(255,255,255,.1); color: #cfd3da; }
+    .order-tag.mine { background: var(--accent); color: var(--accent-text); font-weight: 700; } /* 自己的回合時亮起 */
     .order-tag:empty { display: none; }
 
     /* 先後攻二選一按鈕 */
@@ -551,7 +565,7 @@
           <button class="small-btn" data-action="level" data-delta="-1">−</button>
           <div>
             <div class="label" id="levelLabel">Leader 等級</div>
-            <div class="value" id="levelValue">0</div>
+            <div class="value" id="levelValue">1</div>
             <div class="sub" id="levelSub"></div>
           </div>
           <button class="small-btn" data-action="level" data-delta="1">＋</button>
@@ -638,6 +652,7 @@
         <button class="ctrl-btn" id="setupCancel" type="button">取消</button>
         <button class="ctrl-btn primary" id="setupApply" type="button" disabled>開始對局</button>
       </div>
+      <button class="wipe-btn" id="wipeBtn" type="button">🗑 清除存檔</button>
     </div>
   </div>
 
@@ -657,10 +672,10 @@
     // ===== 遊戲設定（依官方規則；規則有變時改這裡就好） =====
     const CONFIG = {
       maxDamage: 10,     // 傷害區達到 10 張就輸
-      startLevel: 0,     // 開局 Leader 等級
-      minLevel: 0,       // Leader 等級下限
+      startLevel: 1,     // 開局 Leader 等級
+      minLevel: 1,       // Leader 等級下限
       maxLevel: 10,      // Leader 等級上限
-      baseCapacity: 2,   // 基礎容量（固定加在容量上）
+      baseCapacity: 1,   // 基礎容量（固定加在容量上；Leader 1 級時容量為 2）
       slotCount: 3,      // 單位區數量
       storageKey: 'nivel-counter-solo-v6' // 存檔格式改了，換新名稱避免讀到舊資料
     };
@@ -731,8 +746,12 @@
       if (history.length > 100) history.shift(); // 最多留 100 步
     }
 
-    // 對局回合數：雙方輪流，所以自己的第 n 個回合＝先攻 2n−1、後攻 2n
-    const gameTurn = (st = state) => st.first === 'second' ? st.turn * 2 : st.turn * 2 - 1;
+    // 回合數：雙方的回合都算，每按一次「下一回合」+1
+    const gameTurn = (st = state) => st.turn;
+    // 這個回合是不是自己的：先攻＝單數回合、後攻＝雙數回合
+    const isMyTurn = (t = state.turn, st = state) => st.first === 'second' ? t % 2 === 0 : t % 2 === 1;
+    // 自己的第一個回合：先攻是第 1 回合、後攻是第 2 回合（這個回合不升級）
+    const firstOwnTurn = (st = state) => st.first === 'second' ? 2 : 1;
 
     // 新增一筆對局紀錄（最多保留 300 筆）
     function addLog(text, type) {
@@ -783,7 +802,11 @@
       document.getElementById('app').classList.toggle('lost', lost);
       document.getElementById('lostText').textContent = lost ? '敗北' : '';
       document.getElementById('turnText').textContent = `第 ${gameTurn()} 回合`;
-      document.getElementById('orderTag').textContent = state.first === 'first' ? '先攻' : state.first === 'second' ? '後攻' : '';
+      const orderName = state.first === 'first' ? '先攻' : state.first === 'second' ? '後攻' : '';
+      const mine = isMyTurn();
+      const tag = document.getElementById('orderTag');
+      tag.textContent = orderName ? `${orderName}｜${mine ? '我方' : '對手'}` : '';
+      tag.classList.toggle('mine', !!orderName && mine);
       document.getElementById('damageValue').textContent = state.damage;
       document.getElementById('levelValue').textContent = state.level;
       document.getElementById('skillValue').textContent = state.skill;
@@ -811,7 +834,7 @@
     // 傷害、Leader 等級、技能費用的 +/− 按鈕
     const LIMITS = {
       damage: [0, 99],                              // 傷害（到 10 判定敗北，但仍可記錄）
-      level: [CONFIG.minLevel, CONFIG.maxLevel],    // Leader 等級 0～10
+      level: [CONFIG.minLevel, CONFIG.maxLevel],    // Leader 等級 1～10
       skill: [0, 99]                                // 技能費用
     };
     const NAMES = { damage: '受到傷害', level: 'Leader 等級', skill: '技能費用' };
@@ -871,16 +894,25 @@
     // 上回合的技能卡在結束階段送入棄牌區（技能費用歸零）、各格部署權恢復；單位費用保留
     document.getElementById('nextTurnBtn').addEventListener('click', () => {
       remember();
-      if (state.skill > 0) addLog(`技能區送入棄牌區（釋放費用 ${state.skill}）`);
+      // 自己的回合結束：技能卡送入棄牌區（技能費用歸零）、各格部署權恢復
+      if (isMyTurn()) {
+        if (state.skill > 0) addLog(`技能區送入棄牌區（釋放費用 ${state.skill}）`);
+        state.skill = 0;
+        state.slots.forEach(sl => { sl.deployed = false; });
+      }
       state.turn += 1;
-      state.level = Math.min(CONFIG.maxLevel, state.level + 1);
-      state.skill = 0;
-      state.slots.forEach(sl => { sl.deployed = false; });
+      const mine = isMyTurn();
+      // 輪到自己：Leader 升 1 級（自己的第一個回合不升級，最高到上限）
+      if (mine && state.turn > firstOwnTurn()) {
+        state.level = Math.min(CONFIG.maxLevel, state.level + 1);
+      }
       const size = sizeOf(state);
-      addLog(`第 ${gameTurn()} 回合開始（等級 ${state.level}，容量 ${size}，剩餘 ${size - usedOf(state)}）`, 'turn');
+      addLog(mine
+        ? `第 ${state.turn} 回合・我的回合（等級 ${state.level}，容量 ${size}，剩餘 ${size - usedOf(state)}）`
+        : `第 ${state.turn} 回合・對手回合`, 'turn');
       checkAwaken();
       commit();
-      showToast(`第 ${gameTurn()} 回合・Leader ${state.level} 級`);
+      showToast(mine ? `第 ${state.turn} 回合・我的回合・Leader ${state.level} 級` : `第 ${state.turn} 回合・對手回合`);
     });
 
     // 一鍵重置：不跳確認框，按錯可以用「復原」救回來
@@ -1079,7 +1111,7 @@
       const root = document.documentElement.style;
       root.setProperty('--accent', a ? a.color : '#3b8cf0');
       root.setProperty('--accent-text', a ? a.text : '#fff');
-      document.getElementById('attrBadge').innerHTML = a ? `${iconHTML(state.color)}${a.name}` : '';
+      document.getElementById('attrBadge').innerHTML = a ? `${iconHTML(state.color)}<span class="attr-name">${a.name}</span>` : '';
       document.querySelector('meta[name="theme-color"]').setAttribute('content', a ? a.color : '#111318');
     }
 
@@ -1135,9 +1167,37 @@
         ? '三項都設定好才能開始使用計數器。'
         : '套用設定會重置目前的對局（可用「復原」救回）。';
       attrDD.classList.remove('open');
+      resetWipeBtn();
+      document.getElementById('wipeBtn').classList.toggle('hidden', locked);
       document.getElementById('setupSheet').classList.add('show');
     }
     function closeSetup() { document.getElementById('setupSheet').classList.remove('show'); }
+
+    // ===== 清除存檔 =====
+    // 無法復原，所以要按兩次：第一次變成確認狀態，3 秒內再按一次才清除
+    const wipeBtn = document.getElementById('wipeBtn');
+    let wipeTimer;
+    function resetWipeBtn() {
+      clearTimeout(wipeTimer);
+      wipeBtn.classList.remove('confirm');
+      wipeBtn.textContent = '🗑 清除存檔';
+    }
+    wipeBtn.addEventListener('click', () => {
+      if (!wipeBtn.classList.contains('confirm')) {
+        wipeBtn.classList.add('confirm');
+        wipeBtn.textContent = '再按一次確認清除（無法復原）';
+        wipeTimer = setTimeout(resetWipeBtn, 3000);
+        return;
+      }
+      resetWipeBtn();
+      try { localStorage.removeItem(CONFIG.storageKey); } catch (e) { /* 無法存取就略過 */ }
+      history.length = 0;   // 復原紀錄也一起清掉
+      state = freshState(); // 不帶任何設定 → 回到必填的設定畫面
+      saveState();
+      render();
+      openSetup();
+      showToast('已清除存檔');
+    });
 
     document.getElementById('attrBtn').addEventListener('click', () => attrDD.classList.toggle('open'));
     attrList.addEventListener('click', e => {
@@ -1150,6 +1210,10 @@
     awakenSelect.addEventListener('change', updateApply);
     document.getElementById('setupBtn').addEventListener('click', openSetup);
     document.getElementById('setupCancel').addEventListener('click', () => { if (isConfigured()) closeSetup(); });
+    // 點設定面板以外的區域關閉（等同取消）；尚未完成設定時不能關閉
+    document.getElementById('setupSheet').addEventListener('click', e => {
+      if (e.target === e.currentTarget && isConfigured()) closeSetup();
+    });
 
     // 套用設定：一律重置對局（第一次設定以外都可用「復原」救回）
     document.getElementById('setupApply').addEventListener('click', () => {
