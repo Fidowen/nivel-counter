@@ -46,6 +46,18 @@
       opacity: .85;
     }
     .turn { font-variant-numeric: tabular-nums; }
+    .title-left { display: flex; gap: 10px; align-items: center; }
+    /* 右上角的小工具按鈕（紀錄、擲骰） */
+    .tools { display: flex; gap: 8px; }
+    .tool-btn {
+      border: 1px solid #3a3f4b;
+      background: #1c1f27;
+      color: #ddd;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 14px;
+    }
+    .tool-btn:active { background: #2c303b; }
     .lost-text { color: #ffb3b3; font-weight: 700; font-size: 18px; }
 
     /* ===== 傷害主區：左 −、中間大數字、右 ＋ ===== */
@@ -119,18 +131,20 @@
     .formula { text-align: center; font-size: 13px; opacity: .7; margin-top: 6px; font-variant-numeric: tabular-nums; }
 
     /* ===== 角色格子：點一下切換「本回合是否已用部署權」 ===== */
-    .slots-title { font-size: 13px; opacity: .7; margin-bottom: 6px; }
+    .slots-title { font-size: 13px; opacity: .7; margin: 10px 0 8px; } /* 上方多留空間，整塊往下移 */
     .slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
     .slot {
       border: 2px solid #3d6b4f;
       border-radius: 14px;
-      padding: 12px 4px;
+      padding: 0 4px;
+      height: clamp(96px, 21dvh, 174px); /* 原始高度 ×2.25；矮螢幕自動縮小 */
+      font-size: 17px;
       background: rgba(60, 180, 110, .15);
       color: #bff0d0;
       font-size: 15px;
       line-height: 1.5;
     }
-    .slot b { display: block; font-size: 18px; color: #fff; }
+    .slot b { display: block; font-size: 22px; color: #fff; }
     /* 已部署：變灰、加刪除線提示 */
     .slot.used {
       border-color: #555b66;
@@ -164,6 +178,118 @@
     }
     .toast.show { opacity: 1; }
 
+    /* ===== 從底部滑出的面板（紀錄、擲骰共用） ===== */
+    .sheet-mask {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,.55);
+      display: none;
+      align-items: flex-end;
+      z-index: 10;
+    }
+    .sheet-mask.show { display: flex; }
+    .sheet {
+      width: 100%;
+      max-height: 75dvh;
+      background: #1a1d25;
+      border-radius: 20px 20px 0 0;
+      padding: 16px 16px calc(env(safe-area-inset-bottom) + 16px);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      animation: slideUp .2s ease-out;
+    }
+    @keyframes slideUp { from { transform: translateY(40px); opacity: 0; } }
+    .sheet-head { display: flex; justify-content: space-between; align-items: center; font-size: 18px; font-weight: 700; }
+    .sheet-close { border: none; background: none; color: #aaa; font-size: 26px; padding: 0 6px; }
+    .sheet-actions { display: flex; align-items: center; gap: 8px; }
+    .clear-btn {
+      border: 1px solid #5a3a3a;
+      background: #2a1d1f;
+      color: #ff9b9b;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 14px;
+      font-weight: 400;
+    }
+    .clear-btn:active { background: #3a2427; }
+
+    /* 對局紀錄列表：新的在上面 */
+    .log-list { overflow-y: auto; list-style: none; font-size: 15px; }
+    .log-list li { padding: 8px 4px; border-bottom: 1px solid #262a33; display: flex; gap: 10px; }
+    .log-list li .t { color: #7f8796; min-width: 52px; font-variant-numeric: tabular-nums; }
+    .log-list li.turn-line { color: #8fb4ff; font-weight: 700; justify-content: center; }
+    .log-empty { opacity: .6; text-align: center; padding: 20px 0; }
+
+    /* 擲硬幣／擲骰子 */
+    /* 動畫舞台：提供 3D 透視 */
+    .stage {
+      height: 170px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      perspective: 700px;
+    }
+    .stage .coin-wrap, .stage .die { display: none; }
+    .stage.mode-coin .coin-wrap { display: block; }
+    .stage.mode-dice .die { display: block; }
+
+    /* --- 硬幣：兩面貼在一起，翻轉時用 rotateY --- */
+    .coin-wrap { width: 120px; height: 120px; }
+    .coin-wrap.toss { animation: toss 1.2s ease-out; } /* 往上拋再落下 */
+    @keyframes toss {
+      0%   { transform: translateY(0) scale(1); }
+      40%  { transform: translateY(-50px) scale(1.15); }
+      100% { transform: translateY(0) scale(1); }
+    }
+    .coin {
+      position: relative;
+      width: 100%; height: 100%;
+      transform-style: preserve-3d;
+      transition: transform 1.2s cubic-bezier(.2, .7, .3, 1);
+    }
+    .coin-face {
+      position: absolute; inset: 0;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 46px; font-weight: 800;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      box-shadow: inset 0 0 0 6px rgba(0,0,0,.15), 0 6px 16px rgba(0,0,0,.4);
+    }
+    .coin-face.front { background: radial-gradient(circle at 35% 30%, #ffe9a3, #d9a520 70%); color: #6b4a00; }
+    .coin-face.back  { background: radial-gradient(circle at 35% 30%, #e8e8ee, #9a9aa8 70%); color: #3a3a46; transform: rotateY(180deg); }
+
+    /* --- 骰子：六面組成的立方體 --- */
+    .die {
+      --size: 96px;
+      width: var(--size); height: var(--size);
+      position: relative;
+      transform-style: preserve-3d;
+      transition: transform 1.2s cubic-bezier(.2, .7, .3, 1);
+    }
+    .die-face {
+      position: absolute; inset: 0;
+      background: #f7f7f2;
+      border-radius: 16px;
+      box-shadow: inset 0 0 0 2px #d8d8cf;
+      display: grid;
+      grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+      padding: 14px;
+    }
+    /* 六個面的位置：1 前、6 後、2 右、5 左、3 上、4 下 */
+    .die-face.f1 { transform: translateZ(calc(var(--size) / 2)); }
+    .die-face.f6 { transform: rotateY(180deg) translateZ(calc(var(--size) / 2)); }
+    .die-face.f2 { transform: rotateY(90deg) translateZ(calc(var(--size) / 2)); }
+    .die-face.f5 { transform: rotateY(-90deg) translateZ(calc(var(--size) / 2)); }
+    .die-face.f3 { transform: rotateX(90deg) translateZ(calc(var(--size) / 2)); }
+    .die-face.f4 { transform: rotateX(-90deg) translateZ(calc(var(--size) / 2)); }
+    .dot { width: 16px; height: 16px; border-radius: 50%; background: #222; place-self: center; }
+    .die-face.f1 .dot { background: #d42b2b; width: 22px; height: 22px; } /* 1 點用紅色 */
+
+    .dice-text { text-align: center; font-size: 28px; font-weight: 800; min-height: 36px; }
+    .dice-sub { text-align: center; opacity: .7; min-height: 20px; }
+    .dice-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
     /* ===== 橫向時提示轉回直向（網頁無法強制鎖定方向） ===== */
     .rotate-hint {
       display: none;
@@ -180,8 +306,14 @@
 <body>
   <div class="app" id="app">
     <div class="title-row">
-      <span class="turn" id="turnText">第 1 回合</span>
-      <span class="lost-text" id="lostText"></span>
+      <div class="title-left">
+        <span class="turn" id="turnText">第 1 回合</span>
+        <span class="lost-text" id="lostText"></span>
+      </div>
+      <div class="tools">
+        <button class="tool-btn" id="logBtn">📜 紀錄</button>
+        <button class="tool-btn" id="diceBtn">🎲 擲骰</button>
+      </div>
     </div>
 
     <!-- 角色格子（依場地布局放在最上方） -->
@@ -240,6 +372,42 @@
     </div>
   </div>
 
+  <!-- 對局紀錄面板 -->
+  <div class="sheet-mask" id="logSheet">
+    <div class="sheet">
+      <div class="sheet-head">
+        對局紀錄
+        <div class="sheet-actions">
+          <button class="clear-btn" id="clearLogBtn">🗑 清除紀錄</button>
+          <button class="sheet-close" data-close>×</button>
+        </div>
+      </div>
+      <ul class="log-list" id="logList"></ul>
+    </div>
+  </div>
+
+  <!-- 擲硬幣／擲骰子面板 -->
+  <div class="sheet-mask" id="diceSheet">
+    <div class="sheet">
+      <div class="sheet-head">決定先後攻<button class="sheet-close" data-close>×</button></div>
+      <div class="stage mode-dice" id="stage">
+        <div class="coin-wrap" id="coinWrap">
+          <div class="coin" id="coin">
+            <div class="coin-face front">正</div>
+            <div class="coin-face back">反</div>
+          </div>
+        </div>
+        <div class="die" id="die"></div>
+      </div>
+      <div class="dice-text" id="diceResult"></div>
+      <div class="dice-sub" id="diceSub">選一種方式</div>
+      <div class="dice-btns">
+        <button class="ctrl-btn" id="coinBtn">🪙 擲硬幣</button>
+        <button class="ctrl-btn" id="rollBtn">🎲 擲骰子</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
   <div class="rotate-hint">📱<br>請把手機轉回直向</div>
 
@@ -265,7 +433,8 @@
         turn: 1,
         damage: 0,
         leader: CONFIG.startLeader,
-        slotsUsed: Array(CONFIG.slotCount).fill(false) // false = 本回合還能部署
+        slotsUsed: Array(CONFIG.slotCount).fill(false), // false = 本回合還能部署
+        log: []                                         // 對局紀錄，每筆 {turn, text}
       };
       st.available = totalOf(st); // 開局可用容量＝總容量
       return st;
@@ -275,7 +444,10 @@
     function loadState() {
       try {
         const saved = JSON.parse(localStorage.getItem(CONFIG.storageKey));
-        if (saved && typeof saved.leader === 'number' && typeof saved.available === 'number' && Array.isArray(saved.slotsUsed) && saved.slotsUsed.length === CONFIG.slotCount) return saved;
+        if (saved && typeof saved.leader === 'number' && typeof saved.available === 'number' && Array.isArray(saved.slotsUsed) && saved.slotsUsed.length === CONFIG.slotCount) {
+          if (!Array.isArray(saved.log)) saved.log = []; // 舊存檔沒有紀錄欄位，補上空的
+          return saved;
+        }
       } catch (e) { /* 存檔讀不到就忽略 */ }
       return freshState();
     }
@@ -293,6 +465,12 @@
     function remember() {
       history.push(JSON.stringify(state));
       if (history.length > 100) history.shift(); // 最多留 100 步
+    }
+
+    // 新增一筆對局紀錄（最多保留 300 筆）
+    function addLog(text, type) {
+      state.log.push({ turn: state.turn, text, type });
+      if (state.log.length > 300) state.log.shift();
     }
 
     // 改完後呼叫：存檔、更新畫面、震動回饋
@@ -352,6 +530,15 @@
         if (field === 'damage' || field === 'leader') {
           state.available = Math.max(0, state.available + diff);
         }
+        // 寫入對局紀錄
+        const sign = diff > 0 ? `+${diff}` : `${diff}`;
+        const total = totalOf(state);
+        if (field === 'damage') addLog(`受到傷害 ${sign} → ${state.damage}`);
+        if (field === 'leader') addLog(`Leader 等級 ${sign} → ${state.leader}`);
+        if (field === 'available') {
+          addLog(diff < 0 ? `使用容量 ${-diff}，剩 ${state.available}/${total}`
+                          : `可用容量 +${diff} → ${state.available}/${total}`);
+        }
         commit();
       });
     });
@@ -363,6 +550,7 @@
       remember();
       const i = Number(btn.dataset.index);
       state.slotsUsed[i] = !state.slotsUsed[i];
+      addLog(`格子 ${i + 1} ${state.slotsUsed[i] ? '部署' : '取消部署'}`);
       commit();
     });
 
@@ -373,6 +561,7 @@
       state.leader += CONFIG.leaderPerTurn;
       state.available = totalOf(state);
       state.slotsUsed = Array(CONFIG.slotCount).fill(false);
+      addLog(`第 ${state.turn} 回合開始（Leader ${state.leader}，容量 ${state.available}）`, 'turn');
       commit();
       showToast(`第 ${state.turn} 回合`);
     });
@@ -392,6 +581,139 @@
       saveState();
       render();
     });
+
+    // ===== 面板開關 =====
+    function openSheet(id) { document.getElementById(id).classList.add('show'); }
+    document.querySelectorAll('.sheet-mask').forEach(mask => {
+      // 點遮罩空白處或 × 關閉
+      mask.addEventListener('click', e => {
+        if (e.target === mask || e.target.hasAttribute('data-close')) mask.classList.remove('show');
+      });
+    });
+
+    // ===== 對局紀錄 =====
+    // 把文字中的特殊字元轉義，避免被當成 HTML
+    const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    function renderLog() {
+      const list = document.getElementById('logList');
+      if (!state.log.length) {
+        list.innerHTML = '<li class="log-empty">還沒有紀錄</li>';
+        return;
+      }
+      // 新的在最上面
+      list.innerHTML = state.log.slice().reverse().map(e =>
+        e.type === 'turn'
+          ? `<li class="turn-line">── ${esc(e.text)} ──</li>`
+          : `<li><span class="t">第${e.turn}回</span><span>${esc(e.text)}</span></li>`
+      ).join('');
+    }
+    // 清除紀錄：只清紀錄，不動傷害、容量等數值；按錯可以用「復原」救回
+    document.getElementById('clearLogBtn').addEventListener('click', () => {
+      if (!state.log.length) return; // 本來就是空的就不用動
+      remember();
+      state.log = [];
+      commit();
+      renderLog();
+      showToast('已清除紀錄，按「復原」可以救回');
+    });
+
+    document.getElementById('logBtn').addEventListener('click', () => {
+      renderLog();
+      openSheet('logSheet');
+    });
+
+    // ===== 擲硬幣／擲骰子 =====
+    // 用加密等級亂數，結果比 Math.random 更均勻
+    function randInt(n) {
+      const a = new Uint32Array(1);
+      crypto.getRandomValues(a);
+      return a[0] % n;
+    }
+    // 產生骰子六個面的點：數字 → 3x3 格子中要放點的位置（1～9）
+    const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
+    const dieEl = document.getElementById('die');
+    for (let n = 1; n <= 6; n++) {
+      const face = document.createElement('div');
+      face.className = `die-face f${n}`;
+      for (let cell = 1; cell <= 9; cell++) {
+        const spot = document.createElement('span');
+        if (PIPS[n].includes(cell)) spot.className = 'dot';
+        face.appendChild(spot);
+      }
+      dieEl.appendChild(face);
+    }
+    // 讓某一面朝向正前方所需的旋轉角度
+    const FACE_ROT = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] };
+
+    let rolling = false;
+    let dieTurns = 0;   // 累積圈數，讓每次都往同方向多轉幾圈
+    let coinAngle = 0;  // 硬幣目前的角度
+
+    function setStageMode(mode) {
+      const stage = document.getElementById('stage');
+      if (stage.classList.contains(mode)) return; // 模式沒變就不用處理
+      stage.className = `stage ${mode}`;
+      getComputedStyle(dieEl).transform;                         // 強制計算樣式
+      getComputedStyle(document.getElementById('coin')).transform;
+    }
+
+    // 動畫結束後顯示結果並寫進紀錄
+    function finishRoll(text, logText) {
+      document.getElementById('diceResult').textContent = text;
+      addLog(logText); // 擲骰結果寫進紀錄，但不算可以復原的操作
+      saveState();
+      if (navigator.vibrate) navigator.vibrate(30);
+      rolling = false;
+    }
+
+    // 擲骰子：先決定點數，再讓立方體轉到那一面
+    function rollDice() {
+      if (rolling) return;
+      rolling = true;
+      setStageMode('mode-dice');
+      document.getElementById('diceResult').textContent = '';
+      document.getElementById('diceSub').textContent = '擲骰子中…';
+      const n = randInt(6) + 1;
+      dieTurns += 2 + randInt(2); // 每次多轉 2～3 圈
+      const [rx, ry] = FACE_ROT[n];
+      dieEl.style.transform = `rotateX(${rx + 360 * dieTurns}deg) rotateY(${ry + 360 * dieTurns}deg)`;
+      setTimeout(() => {
+        document.getElementById('diceSub').textContent = '骰子點數（1～6）';
+        finishRoll(`${n} 點`, `擲骰子：${n}`);
+      }, 1250);
+    }
+
+    // 擲硬幣：往上拋並翻轉多圈，最後停在正面（0°）或反面（180°）
+    function flipCoin() {
+      if (rolling) return;
+      rolling = true;
+      setStageMode('mode-coin');
+      document.getElementById('diceResult').textContent = '';
+      document.getElementById('diceSub').textContent = '擲硬幣中…';
+      const heads = randInt(2) === 0;
+      // 從目前角度往前轉 5 圈，再補到結果需要的角度
+      const base = coinAngle - (coinAngle % 360) + 360 * 5;
+      coinAngle = base + (heads ? 0 : 180);
+      document.getElementById('coin').style.transform = `rotateY(${coinAngle}deg)`;
+      // 重新觸發拋起動畫
+      const wrap = document.getElementById('coinWrap');
+      wrap.classList.remove('toss');
+      void wrap.offsetWidth; // 強制重新計算版面，動畫才會重播
+      wrap.classList.add('toss');
+      const result = heads ? '正面' : '反面';
+      setTimeout(() => {
+        document.getElementById('diceSub').textContent = '硬幣結果';
+        finishRoll(result, `擲硬幣：${result}`);
+      }, 1250);
+    }
+    document.getElementById('diceBtn').addEventListener('click', () => openSheet('diceSheet'));
+    document.getElementById('coinBtn').addEventListener('click', flipCoin);
+    document.getElementById('rollBtn').addEventListener('click', rollDice);
+
+    // ===== 離線可用：註冊 Service Worker（只在 https 下有效，GitHub Pages 符合） =====
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      navigator.serviceWorker.register('sw.js').catch(() => { /* 註冊失敗就照常線上使用 */ });
+    }
 
     // 底部短暫提示
     let toastTimer;
