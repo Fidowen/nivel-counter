@@ -143,7 +143,13 @@
     .small-btn.plus { background: color-mix(in srgb, var(--tint) 30%, transparent); }
 
     /* 剩餘容量：標籤顯示容量上限；超過時變紅 */
-    .remain .value { color: #ffd27a; }
+    /* 容量格子：−/＋ 稍窄，讓「目前/最大」有足夠空間（兩位數也放得下） */
+    .stat.remain { grid-template-columns: 38px minmax(0, 1fr) 38px; }
+    .remain .value { color: #ffd27a; white-space: nowrap; letter-spacing: -.5px; font-size: clamp(24px, 4.4dvh, 36px); }
+    /* 數字放不下時由 JS 自動縮小（fitValue）；萬一還是太寬就裁掉，絕不蓋到 −/＋ */
+    .stat .value { min-width: 0; overflow: hidden; padding: 0 2px; }
+    /* 目前／最大：最大值稍小但清楚可見 */
+    .remain .value .max { font-size: .6em; font-weight: 700; color: #e9d8b0; opacity: .85; margin-left: 1px; }
     .remain.over .value { color: #ff6b6b; }
     .remain.over .label { color: #ff9b9b; opacity: 1; }
 
@@ -829,8 +835,9 @@
 
       const size = sizeOf(p), remain = remainOf(p);
       q('.stat.remain').classList.toggle('over', remain < 0);
-      q('[data-label="remain"]').textContent = remain < 0 ? `超過容量 ${-remain}` : `剩餘容量 / ${size}`;
-      q('[data-val="remain"]').textContent = remain;
+      q('[data-label="remain"]').textContent = remain < 0 ? `超過容量 ${-remain}` : '容量';
+      const rv = q('[data-val="remain"]');
+      rv.innerHTML = `${remain}<span class="max">/${size}</span>`;
       q('.formula').textContent =
         `容量 ${size}＝等級 ${p.level}${CONFIG.baseCapacity ? `＋基礎 ${CONFIG.baseCapacity}` : ''}＋傷害 ${p.damage}｜已用 ${p.used}`;
 
@@ -860,8 +867,22 @@
       }, 160);
     }
 
+    // 數字自動縮小到放得下（不同手機寬度都不會蓋到 −/＋ 按鈕）
+    function fitValue(el) {
+      el.style.fontSize = '';                      // 先回到 CSS 預設大小
+      const room = el.clientWidth - 4;             // 扣掉左右留白
+      const need = el.scrollWidth;
+      if (need > room && room > 0) {
+        const base = parseFloat(getComputedStyle(el).fontSize);
+        el.style.fontSize = `${Math.max(12, Math.floor(base * room / need))}px`;
+      }
+    }
+    const fitAll = () => document.querySelectorAll('.stat .value').forEach(fitValue);
+    window.addEventListener('resize', fitAll);
+
     function render() {
       PLAYERS.forEach(renderPanel);
+      fitAll();
       const act = activeOf();
       document.getElementById('turnText').textContent = `第 ${state.turn} 回合`;
       const who = document.getElementById('turnWho');
