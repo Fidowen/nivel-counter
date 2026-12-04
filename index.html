@@ -591,6 +591,37 @@
     .dice-box .dice-ui { display: none; }
     .dice-box.open .dice-ui { display: flex; }
 
+    /* ===== 升級階段特效（不擋操作，約 1.4 秒自動消失） ===== */
+    .lvup {
+      position: fixed; left: 50%; top: 30%;
+      transform: translate(-50%, -50%);
+      z-index: 28;
+      pointer-events: none;          /* 不影響底下的按鈕 */
+      display: none;
+      text-align: center;
+      padding: 18px 34px 16px;
+      border-radius: 20px;
+      background: color-mix(in srgb, var(--accent) 25%, #111318);
+      border: 2px solid var(--accent);
+      box-shadow: 0 0 30px color-mix(in srgb, var(--accent) 70%, transparent), 0 10px 40px rgba(0,0,0,.6);
+      white-space: nowrap;
+    }
+    .lvup.show { display: block; animation: lvIn 1.5s ease-out forwards; }
+    @keyframes lvIn {
+      0%   { opacity: 0; transform: translate(-50%, -80%) scale(.8); }
+      15%  { opacity: 1; transform: translate(-50%, -50%) scale(1.06); }
+      25%  { transform: translate(-50%, -50%) scale(1); }
+      80%  { opacity: 1; }
+      100% { opacity: 0; transform: translate(-50%, -40%) scale(.96); }
+    }
+    .lvup-title { font-size: 15px; letter-spacing: 4px; opacity: .85; }
+    .lvup-main { font-size: 34px; font-weight: 900; margin-top: 2px; text-shadow: 0 0 16px var(--accent); }
+    .lvup-main .arrow { color: var(--accent); margin: 0 6px; }
+    .lvup-sub { font-size: 13px; opacity: .75; margin-top: 2px; }
+    /* 升級階段按鈕在特效期間閃一下 */
+    .phases button.flash { background: var(--accent); color: var(--accent-text); font-weight: 700; animation: phFlash .4s ease-in-out 3; }
+    @keyframes phFlash { 50% { filter: brightness(1.6); } }
+
     /* ===== 橫向時提示轉回直向（網頁無法強制鎖定方向） ===== */
     .rotate-hint {
       display: none;
@@ -792,6 +823,13 @@
         <button class="ctrl-btn primary" id="resultAgain" type="button">再來一局</button>
       </div>
     </div>
+  </div>
+
+  <!-- 升級階段特效 -->
+  <div class="lvup" id="lvup">
+    <div class="lvup-title">升級階段</div>
+    <div class="lvup-main" id="lvupMain"></div>
+    <div class="lvup-sub" id="lvupSub"></div>
   </div>
 
   <!-- 覺醒特效：點一下或 2.8 秒後自動關閉 -->
@@ -1011,7 +1049,8 @@
       if (!state.awakened && state.level >= state.awaken) {
         state.awakened = true;
         addLog(`Leader 覺醒！（等級 ${state.level}）`, 'turn');
-        playAwaken();
+        if (lvupActive) setTimeout(playAwaken, LVUP_MS - 200); // 先看完升級特效
+        else playAwaken();
       } else if (state.awakened && state.level < state.awaken) {
         state.awakened = false;
         addLog('Leader 等級低於覺醒等級，解除覺醒');
@@ -1442,6 +1481,32 @@
       const before = state.level;
       state.level = Math.min(CONFIG.maxLevel, state.level + 1);
       if (state.level !== before) addLog(`升級階段：Leader ${before} → ${state.level}`);
+      playLevelUp(before, state.level);
+    }
+
+    // 升級階段特效：顯示 Leader 舊等級 → 新等級，結束後自動切到主要階段
+    let lvupTimer;
+    let lvupActive = false; // 特效進行中（覺醒特效會等它結束再播）
+    const LVUP_MS = 1500;
+    function playLevelUp(from, to) {
+      const el = document.getElementById('lvup');
+      document.getElementById('lvupMain').innerHTML = from === to
+        ? `Leader ${to}`
+        : `Leader ${from}<span class="arrow">→</span>${to}`;
+      document.getElementById('lvupSub').textContent = from === to
+        ? '已達最高等級'
+        : `容量 ${sizeOf(state)}`;
+      el.classList.remove('show');
+      void el.offsetWidth; // 重播動畫
+      el.classList.add('show');
+      lvupActive = true;
+      if (navigator.vibrate) navigator.vibrate(40);
+      clearTimeout(lvupTimer);
+      lvupTimer = setTimeout(() => {
+        el.classList.remove('show');
+        lvupActive = false;
+        renderPhases(); // 特效結束：階段提示切到主要階段
+      }, LVUP_MS);
     }
     // 開始新的一局：雙方 Leader 都從 1 級開始；先攻的第 1 回合就是自己的回合，所以馬上執行升級階段
     // keepLog：保留剛寫入的設定紀錄
@@ -1531,8 +1596,8 @@
     const PHASES = ['升級', '抽牌', '主要', '攻擊', '結束'];
     // 先攻的第 1 回合不抽牌
     const skipDraw = () => state.first === 'first' && state.turn === 1;
-    // 輪到自己時的起始階段：升級已自動完成，從抽牌開始；不抽牌時直接進主要階段
-    function startPhase() { return skipDraw() ? 2 : 1; }
+    // 輪到自己時：升級階段自動完成（播特效），之後直接切到主要階段
+    function startPhase() { return 2; }
     const phasesEl = document.getElementById('phases');
     phasesEl.innerHTML = PHASES.map((name, i) => `<button type="button" data-phase="${i}">${name}</button>`).join('');
     function renderPhases() {
@@ -1541,10 +1606,12 @@
       document.getElementById('app').classList.toggle('has-phases', on); // 讓版面知道要壓縮
       if (!on) return;
       const mine = isMyTurn();
-      const now = typeof state.phase === 'number' ? state.phase : startPhase();
+      const showing = mine && lvupActive; // 升級特效進行中
+      const now = showing ? 0 : (typeof state.phase === 'number' ? state.phase : startPhase());
       phasesEl.classList.toggle('opp-turn', !mine);
       phasesEl.querySelectorAll('button').forEach((b, i) => {
-        b.classList.toggle('now', mine && i === now);
+        b.classList.toggle('flash', showing && i === 0);
+        b.classList.toggle('now', mine && i === now && !showing);
         b.classList.toggle('done', mine && i < now);
         b.classList.toggle('skip', i === 1 && skipDraw());
       });
