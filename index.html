@@ -9,6 +9,8 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#111318">
   <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <title>NIVEL Arena 計數器</title>
   <style>
     /* ===== 基本設定 ===== */
@@ -59,6 +61,8 @@
       border-radius: 999px;
       padding: 6px 12px;
       font-size: 14px;
+      min-height: 40px;     /* 加大可點範圍 */
+      min-width: 40px;
     }
     .tool-btn:active { background: #2c303b; }
     .app > * { min-width: 0; }  /* 防止內容把版面撐寬 */
@@ -68,7 +72,7 @@
     /* 窄螢幕：工具按鈕只留圖示 */
     @media (max-width: 380px) {
       .title-left, .tools { gap: 5px; }
-      .tools .tool-btn { padding: 5px 9px; font-size: 15px; }
+      .tools .tool-btn { padding: 5px 8px; font-size: 15px; min-height: 38px; min-width: 38px; }
       .stats .stat { grid-template-columns: 38px minmax(0, 1fr) 38px; } /* 提高優先權，蓋過後面的一般設定 */
       .stats .stat .label { font-size: 11px; }
     }
@@ -197,7 +201,8 @@
     .slot-clear {
       position: absolute; top: 0; right: 0;
       border: none; background: none;
-      color: #ff9b9b; font-size: 16px; padding: 2px 4px;
+      color: #ff9b9b; font-size: 16px; padding: 6px 8px; /* 加大 ✕ 的可點範圍 */
+      margin: -4px -4px 0 0;
     }
     .slot-cost.empty .slot-clear { display: none; }
     .slot-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
@@ -513,7 +518,7 @@
       border-radius: 14px;
       background: rgba(255,255,255,.05);
     }
-    .opp .small-btn { height: 36px; font-size: 22px; }
+    .opp .small-btn { height: 40px; font-size: 22px; }
     .opp .label { font-size: 12px; opacity: .7; margin-bottom: 4px; }
     .opp-pips { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; }
     .opp-pips span { height: 6px; border-radius: 3px; background: rgba(255,255,255,.12); }
@@ -552,6 +557,40 @@
     .result-actions { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
     .stats-line { font-size: 13px; opacity: .75; text-align: center; }
 
+    /* ===== 階段提示（標題列下方，點一下前進） ===== */
+    .title-row { flex-wrap: wrap; row-gap: 6px; }
+    .phases { display: none; width: 100%; order: 3; gap: 4px; }
+    .phases.show { display: grid; grid-template-columns: repeat(5, 1fr); }
+    .phases button {
+      border: none; border-radius: 8px;
+      padding: 6px 0; min-height: 32px;
+      font-size: 13px; color: #9aa0aa;
+      background: rgba(255,255,255,.06);
+    }
+    .phases button.done { color: #6b717c; }
+    .phases button.now { background: var(--accent); color: var(--accent-text); font-weight: 700; }
+    .phases button.skip { text-decoration: line-through; opacity: .5; }
+    .phases.opp-turn button { opacity: .35; }
+    .phases .opp-note { display: none; }
+
+    /* 設定畫面：開關列、收合的擲骰區 */
+    .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; }
+    .switch-row small { display: block; font-size: 12px; opacity: .6; }
+    .switch { position: relative; width: 52px; height: 30px; flex: none; }
+    .switch input { opacity: 0; width: 100%; height: 100%; margin: 0; position: absolute; inset: 0; z-index: 1; }
+    .switch span { position: absolute; inset: 0; border-radius: 999px; background: #3a3f4b; transition: background .2s; }
+    .switch span::after { content: ''; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .2s; }
+    .switch input:checked + span { background: var(--accent); }
+    .switch input:checked + span::after { transform: translateX(22px); }
+    .dice-toggle {
+      width: 100%; border: none; background: none; color: #cfd3da;
+      font-size: 14px; padding: 8px 0; min-height: 40px;
+    }
+    .dice-toggle::after { content: ' ▾'; opacity: .6; }
+    .dice-box.open .dice-toggle::after { content: ' ▴'; }
+    .dice-box .dice-ui { display: none; }
+    .dice-box.open .dice-ui { display: flex; }
+
     /* ===== 橫向時提示轉回直向（網頁無法強制鎖定方向） ===== */
     .rotate-hint {
       display: none;
@@ -568,8 +607,23 @@
       .stat.remain .value { font-size: 30px; }
       .damage-value { font-size: 64px; }
       .opp { padding: 4px 8px; }
-      .opp .small-btn { height: 30px; }
+      .opp .small-btn { height: 34px; }
       .opp-val { font-size: 22px; }
+      #setupSheet .sheet { gap: 9px; padding-top: 12px; }
+      .tools .tool-btn, .tool-btn { min-height: 36px; min-width: 36px; padding-top: 4px; padding-bottom: 4px; } /* 矮螢幕稍微縮小 */
+      .slots-title { margin: 4px 0 6px; }
+      /* 開啟階段提示時再壓縮一點 */
+      .damage { min-height: 88px; }   /* 矮螢幕：傷害區最小高度略降 */
+      .app.has-phases { gap: 6px; }
+      .app.has-phases .damage { min-height: 72px; }
+      .app.has-phases .damage-value { font-size: 52px; }
+      .app.has-phases .slot-status { padding: 4px 0; }
+      .app.has-phases .slots-title { display: none; }
+      .app.has-phases .phases button { min-height: 30px; padding: 4px 0; }
+      #setupSheet .dd-btn, #setupSheet .level-select { padding: 9px 12px; }
+      #setupSheet .seg button { padding: 9px 0; }
+      #setupSheet .switch-row small { display: none; }
+      #setupSheet .setup-field { gap: 4px; }
     }
     @media (orientation: landscape) and (max-height: 500px) {
       .rotate-hint { display: flex; }
@@ -590,6 +644,8 @@
         <button class="tool-btn" id="diceBtn">🎲<span class="tool-lbl"> 擲骰</span></button>
         <button class="tool-btn" id="setupBtn" aria-label="對局設定">⚙</button>
       </div>
+      <!-- 階段提示：點一下前進到下一個階段；按「下一回合」自動從頭開始 -->
+      <div class="phases" id="phases"></div>
     </div>
 
     <!-- 對手受到的傷害（對手在上方，所以放在最上面） -->
@@ -706,10 +762,14 @@
           <button type="button" data-order="second">後攻</button>
         </div>
       </div>
-      <div class="dice-box">
-        <div class="dice-box-title">還沒決定先後攻？先擲一下</div>
+      <div class="dice-box" id="diceBox">
+        <button class="dice-toggle" id="diceToggle" type="button">🎲 還沒決定先後攻？擲硬幣／骰子</button>
         <div class="dice-ui compact" id="diceSetup"></div>
       </div>
+      <label class="switch-row">
+        <span>顯示階段提示<small>升級 → 抽牌 → 主要 → 攻擊 → 結束，點一下前進</small></span>
+        <span class="switch"><input type="checkbox" id="phaseToggle"><span></span></span>
+      </label>
       <div class="stats-line" id="setupStats"></div>
       <div class="setup-note" id="setupNote">兩項都設定好才能開始。</div>
       <div class="setup-actions" id="setupActions">
@@ -821,12 +881,27 @@
     }
 
     let state = loadState();
-    const history = []; // 復原用的歷史紀錄
+    // 復原用的歷史紀錄：存在瀏覽器裡，重新整理後也能復原（最多 50 步）
+    const HISTORY_KEY = CONFIG.storageKey + '-history';
+    const HISTORY_MAX = 50;
+    const history = (() => {
+      try { const h = JSON.parse(localStorage.getItem(HISTORY_KEY)); return Array.isArray(h) ? h : []; }
+      catch (e) { return []; }
+    })();
+    function saveHistory() {
+      try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); }
+      catch (e) {
+        // 空間不足時丟掉較舊的一半再試一次
+        history.splice(0, Math.ceil(history.length / 2));
+        try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch (e2) { /* 放棄保存 */ }
+      }
+    }
 
     // 每次改動前呼叫：存一份目前狀態給「復原」用
     function remember() {
       history.push(JSON.stringify(state));
-      if (history.length > 100) history.shift(); // 最多留 100 步
+      while (history.length > HISTORY_MAX) history.shift();
+      saveHistory();
     }
 
     // 回合數：雙方的回合都算，每按一次「下一回合」+1
@@ -881,6 +956,7 @@
 
     // 依照目前狀態更新畫面
     function render() {
+      renderPhases();
       applyTheme();
       document.getElementById('levelSub').textContent = state.awaken === null ? ''
         : state.awakened ? '★ 已覺醒' : `覺醒等級 ${state.awaken}`;
@@ -995,6 +1071,7 @@
       const mine = isMyTurn();
       // 輪到自己：升級階段，Leader 升 1 級（最高到上限）
       if (mine) levelUpPhase();
+      state.phase = startPhase();
       const size = sizeOf(state);
       addLog(mine
         ? `第 ${state.turn} 回合・我的回合（等級 ${state.level}，容量 ${size}，剩餘 ${size - usedOf(state)}）`
@@ -1016,6 +1093,7 @@
     document.getElementById('undoBtn').addEventListener('click', () => {
       if (!history.length) return;
       state = JSON.parse(history.pop());
+      saveHistory();
       syncStats();     // 復原到尚未分出勝負時，把這局從戰績移除
       hideResult();
       saveState();
@@ -1258,6 +1336,8 @@
         ? '三項都設定好才能開始使用計數器。'
         : '套用設定會重置目前的對局（可用「復原」救回）。';
       attrDD.classList.remove('open');
+      document.getElementById('diceBox').classList.remove('open');
+      phaseToggle.checked = !!prefs.phases;
       resetWipeBtn();
       document.getElementById('setupStats').textContent = locked ? '' : statsText();
       document.getElementById('wipeBtn').classList.toggle('hidden', locked);
@@ -1288,6 +1368,8 @@
       } catch (e) { /* 無法存取就略過 */ }
       hideResult();
       history.length = 0;   // 復原紀錄也一起清掉
+      try { localStorage.removeItem(HISTORY_KEY); localStorage.removeItem(PREFS_KEY); } catch (e) { /* 忽略 */ }
+      prefs = {};
       state = freshState(); // 不帶任何設定 → 回到必填的設定畫面
       saveState();
       render();
@@ -1368,6 +1450,7 @@
       state = freshState(settings);
       state.log = log;
       if (isMyTurn(1)) levelUpPhase();
+      state.phase = startPhase();
       checkAwaken();
     }
 
@@ -1438,6 +1521,56 @@
       hideResult();
       showToast('新的一局開始');
     });
+
+    // ===== 偏好設定（不跟著對局重置，只有清除存檔會清掉）=====
+    const PREFS_KEY = 'nivel-counter-prefs-v1';
+    let prefs = (() => { try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch (e) { return {}; } })();
+    function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) { /* 忽略 */ } }
+
+    // ===== 階段提示 =====
+    const PHASES = ['升級', '抽牌', '主要', '攻擊', '結束'];
+    // 先攻的第 1 回合不抽牌
+    const skipDraw = () => state.first === 'first' && state.turn === 1;
+    // 輪到自己時的起始階段：升級已自動完成，從抽牌開始；不抽牌時直接進主要階段
+    function startPhase() { return skipDraw() ? 2 : 1; }
+    const phasesEl = document.getElementById('phases');
+    phasesEl.innerHTML = PHASES.map((name, i) => `<button type="button" data-phase="${i}">${name}</button>`).join('');
+    function renderPhases() {
+      const on = !!prefs.phases && isConfigured();
+      phasesEl.classList.toggle('show', on);
+      document.getElementById('app').classList.toggle('has-phases', on); // 讓版面知道要壓縮
+      if (!on) return;
+      const mine = isMyTurn();
+      const now = typeof state.phase === 'number' ? state.phase : startPhase();
+      phasesEl.classList.toggle('opp-turn', !mine);
+      phasesEl.querySelectorAll('button').forEach((b, i) => {
+        b.classList.toggle('now', mine && i === now);
+        b.classList.toggle('done', mine && i < now);
+        b.classList.toggle('skip', i === 1 && skipDraw());
+      });
+    }
+    // 點階段：在自己的回合中切到該階段（只是提示，不影響數值，所以不列入復原）
+    phasesEl.addEventListener('click', e => {
+      const b = e.target.closest('[data-phase]');
+      if (!b || !isMyTurn()) return;
+      let i = Number(b.dataset.phase);
+      if (i === 1 && skipDraw()) i = 2;
+      state.phase = Math.max(i, 1); // 升級階段已自動完成，不會退回
+      saveState();
+      renderPhases();
+    });
+
+    // 設定畫面：階段提示開關（立即生效，不會重置對局）
+    const phaseToggle = document.getElementById('phaseToggle');
+    phaseToggle.checked = !!prefs.phases;
+    phaseToggle.addEventListener('change', () => {
+      prefs.phases = phaseToggle.checked;
+      savePrefs();
+      renderPhases();
+    });
+    // 設定畫面：擲骰區預設收起，點一下展開
+    document.getElementById('diceToggle').addEventListener('click', () =>
+      document.getElementById('diceBox').classList.toggle('open'));
 
     render();
     if (!isConfigured()) openSetup(); // 第一次使用：先完成設定才能開始
