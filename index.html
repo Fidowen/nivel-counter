@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <!-- 手機版面設定：寬度跟裝置一致，禁止縮放避免連點時畫面放大 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <!-- 加到主畫面時以全螢幕開啟，並鎖定直向（manifest 裡設定） -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#111318">
+  <link rel="manifest" href="manifest.json">
+  <title>NIVEL Arena 計數器</title>
+  <style>
+    /* ===== 基本設定 ===== */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      background: #111318;
+      color: #f2f2f2;
+      font-family: system-ui, -apple-system, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      overflow: hidden;
+      user-select: none;              /* 避免長按選到文字 */
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent; /* 去掉點擊時的灰色框 */
+      touch-action: manipulation;     /* 取消雙擊縮放，點擊反應更快 */
+    }
+
+    /* 直向單欄版面：傷害（佔最多空間）→ 進度條 → 容量/資源 → 角色格子 → 底部按鈕 */
+    .app {
+      height: 100dvh;
+      display: grid;
+      grid-template-rows: auto auto 1fr auto auto auto;
+      gap: 12px;
+      padding: calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 12px);
+      background: linear-gradient(180deg, #1b2433, #121722);
+      transition: background .3s;
+    }
+    /* 傷害達到 10 時整個背景變紅 */
+    .app.lost { background: linear-gradient(180deg, #5a1414, #2a0b0b); }
+
+    .title-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 15px;
+      opacity: .85;
+    }
+    .turn { font-variant-numeric: tabular-nums; }
+    .lost-text { color: #ffb3b3; font-weight: 700; font-size: 18px; }
+
+    /* ===== 傷害主區：左 −、中間大數字、右 ＋ ===== */
+    .damage {
+      display: grid;
+      grid-template-columns: 1fr 1.4fr 1fr;
+      gap: 8px;
+      min-height: 0;
+    }
+    .big-btn {
+      border: none;
+      border-radius: 18px;
+      font-size: 48px;
+      font-weight: 700;
+      color: #fff;
+      background: rgba(255,255,255,.08);
+    }
+    .big-btn:active { background: rgba(255,255,255,.22); transform: scale(.97); }
+    .big-btn.plus { background: rgba(255, 90, 90, .22); }
+    .big-btn.plus:active { background: rgba(255, 90, 90, .45); }
+    .damage-display {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .damage-value {
+      font-size: clamp(80px, 26vw, 150px);
+      font-weight: 800;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+    .damage-label { font-size: 14px; opacity: .7; margin-top: 6px; }
+
+    /* 傷害進度條（10 格） */
+    .pips { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+    .pip { height: 10px; border-radius: 5px; background: rgba(255,255,255,.12); }
+    .pip.on { background: #ff5a5a; }
+
+    /* ===== 容量與資源 ===== */
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .stat {
+      background: rgba(255,255,255,.06);
+      border-radius: 14px;
+      padding: 8px;
+      display: grid;
+      grid-template-columns: 44px 1fr 44px;
+      align-items: center;
+      text-align: center;
+    }
+    .stat .label { font-size: 12px; opacity: .7; white-space: nowrap; }
+    .stat .value { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .small-btn {
+      height: 48px;
+      border: none;
+      border-radius: 12px;
+      font-size: 26px;
+      font-weight: 700;
+      color: #fff;
+      background: rgba(255,255,255,.1);
+    }
+    .small-btn:active { background: rgba(255,255,255,.25); }
+    .stat.resource { grid-template-columns: 1fr; }   /* 資源自動計算，不需要按鈕 */
+    .stat.resource .value { color: #7fd3ff; }
+    /* 可用容量：橫跨兩欄，是對局中最常按的欄位 */
+    .stat.available { grid-column: 1 / -1; grid-template-columns: 64px 1fr 64px; }
+    .stat.available .small-btn { height: 56px; font-size: 30px; }
+    .stat.available .value { font-size: 40px; color: #ffd27a; }
+    .stat.available .value small { font-size: 18px; opacity: .6; }
+    /* 總容量的計算公式說明 */
+    .formula { text-align: center; font-size: 13px; opacity: .7; margin-top: 6px; font-variant-numeric: tabular-nums; }
+
+    /* ===== 角色格子：點一下切換「本回合是否已用部署權」 ===== */
+    .slots-title { font-size: 13px; opacity: .7; margin-bottom: 6px; }
+    .slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .slot {
+      border: 2px solid #3d6b4f;
+      border-radius: 14px;
+      padding: 12px 4px;
+      background: rgba(60, 180, 110, .15);
+      color: #bff0d0;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+    .slot b { display: block; font-size: 18px; color: #fff; }
+    /* 已部署：變灰、加刪除線提示 */
+    .slot.used {
+      border-color: #555b66;
+      background: rgba(255,255,255,.04);
+      color: #8a8f99;
+    }
+    .slot.used b { color: #9aa0aa; }
+
+    /* ===== 底部按鈕列 ===== */
+    .bottom-bar { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 8px; }
+    .ctrl-btn {
+      border: 1px solid #3a3f4b;
+      background: #1c1f27;
+      color: #ddd;
+      border-radius: 14px;
+      padding: 14px 6px;
+      font-size: 16px;
+    }
+    .ctrl-btn:active { background: #2c303b; }
+    .ctrl-btn.primary { background: #2b5fd9; border-color: #2b5fd9; color: #fff; font-weight: 700; }
+    .ctrl-btn.primary:active { background: #234db0; }
+    .ctrl-btn.danger { color: #ff9b9b; }
+
+    /* 短暫提示（例如「已重置」） */
+    .toast {
+      position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 90px);
+      transform: translateX(-50%);
+      background: rgba(0,0,0,.8); color: #fff;
+      padding: 8px 16px; border-radius: 999px; font-size: 14px;
+      opacity: 0; transition: opacity .2s; pointer-events: none;
+    }
+    .toast.show { opacity: 1; }
+
+    /* ===== 橫向時提示轉回直向（網頁無法強制鎖定方向） ===== */
+    .rotate-hint {
+      display: none;
+      position: fixed; inset: 0;
+      background: #111318;
+      align-items: center; justify-content: center;
+      font-size: 20px; text-align: center; z-index: 20;
+    }
+    @media (orientation: landscape) and (max-height: 500px) {
+      .rotate-hint { display: flex; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <div class="title-row">
+      <span class="turn" id="turnText">第 1 回合</span>
+      <span class="lost-text" id="lostText"></span>
+    </div>
+
+    <!-- 角色格子（依場地布局放在最上方） -->
+    <div>
+      <div class="slots-title">角色格子（點一下切換本回合部署權）</div>
+      <div class="slots" id="slots"></div>
+    </div>
+
+    <!-- 傷害 -->
+    <div class="damage">
+      <button class="big-btn minus" data-action="damage" data-delta="-1">−</button>
+      <div class="damage-display">
+        <div class="damage-value" id="damageValue">0</div>
+        <div class="damage-label">受到的傷害 / 10</div>
+      </div>
+      <button class="big-btn plus" data-action="damage" data-delta="1">＋</button>
+    </div>
+
+    <div class="pips" id="pips"></div>
+
+    <!-- 容量與資源 -->
+    <div>
+      <div class="stats">
+        <div class="stat">
+          <button class="small-btn" data-action="leader" data-delta="-1">−</button>
+          <div>
+            <div class="label">Leader 等級</div>
+            <div class="value" id="leaderValue">0</div>
+          </div>
+          <button class="small-btn" data-action="leader" data-delta="1">＋</button>
+        </div>
+        <div class="stat resource">
+          <div>
+            <div class="label">總容量</div>
+            <div class="value" id="totalValue">2</div>
+          </div>
+        </div>
+        <div class="stat available">
+          <button class="small-btn" data-action="available" data-delta="-1">−</button>
+          <div>
+            <div class="label">可用容量（本回合剩餘）</div>
+            <div class="value" id="availableValue">2</div>
+          </div>
+          <button class="small-btn" data-action="available" data-delta="1">＋</button>
+        </div>
+      </div>
+      <!-- 顯示總容量怎麼算出來的 -->
+      <div class="formula" id="formulaText"></div>
+    </div>
+
+    <!-- 底部按鈕 -->
+    <div class="bottom-bar">
+      <button class="ctrl-btn" id="undoBtn">↶ 復原</button>
+      <button class="ctrl-btn primary" id="nextTurnBtn">下一回合 ▶</button>
+      <button class="ctrl-btn danger" id="resetBtn">⟲ 重置</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <div class="rotate-hint">📱<br>請把手機轉回直向</div>
+
+  <script>
+    // ===== 遊戲設定（規則有不同時改這裡就好） =====
+    const CONFIG = {
+      maxDamage: 10,           // 受到幾點傷害就輸
+      startLeader: 0,          // Leader 起始等級
+      baseCapacity: 2,         // 基礎容量（固定值）
+      leaderPerTurn: 1,        // 按「下一回合」時 Leader 等級增加多少（不想自動加就改 0）
+      slotCount: 3,            // 角色格子數量
+      storageKey: 'nivel-counter-solo-v3' // 瀏覽器存檔用的名稱
+    };
+
+    // 總容量＝Leader 等級＋基礎容量＋傷害
+    function totalOf(st) {
+      return st.leader + CONFIG.baseCapacity + st.damage;
+    }
+
+    // 建立一份全新的初始狀態
+    function freshState() {
+      const st = {
+        turn: 1,
+        damage: 0,
+        leader: CONFIG.startLeader,
+        slotsUsed: Array(CONFIG.slotCount).fill(false) // false = 本回合還能部署
+      };
+      st.available = totalOf(st); // 開局可用容量＝總容量
+      return st;
+    }
+
+    // 讀取上次存的狀態；沒有或格式不對就用初始狀態
+    function loadState() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(CONFIG.storageKey));
+        if (saved && typeof saved.leader === 'number' && typeof saved.available === 'number' && Array.isArray(saved.slotsUsed) && saved.slotsUsed.length === CONFIG.slotCount) return saved;
+      } catch (e) { /* 存檔讀不到就忽略 */ }
+      return freshState();
+    }
+
+    // 寫入存檔，重新整理或關掉頁面後數值還在
+    function saveState() {
+      try { localStorage.setItem(CONFIG.storageKey, JSON.stringify(state)); }
+      catch (e) { /* 無痕模式可能無法存檔，忽略 */ }
+    }
+
+    let state = loadState();
+    const history = []; // 復原用的歷史紀錄
+
+    // 每次改動前呼叫：存一份目前狀態給「復原」用
+    function remember() {
+      history.push(JSON.stringify(state));
+      if (history.length > 100) history.shift(); // 最多留 100 步
+    }
+
+    // 改完後呼叫：存檔、更新畫面、震動回饋
+    function commit() {
+      saveState();
+      render();
+      if (navigator.vibrate) navigator.vibrate(15); // Android 有效，iPhone 會忽略
+    }
+
+    // 產生 10 格進度條和角色格子
+    const pipsEl = document.getElementById('pips');
+    for (let i = 0; i < CONFIG.maxDamage; i++) {
+      const pip = document.createElement('div');
+      pip.className = 'pip';
+      pipsEl.appendChild(pip);
+    }
+    const slotsEl = document.getElementById('slots');
+    for (let i = 0; i < CONFIG.slotCount; i++) {
+      const btn = document.createElement('button');
+      btn.className = 'slot';
+      btn.dataset.index = i;
+      slotsEl.appendChild(btn);
+    }
+
+    // 依照目前狀態更新畫面
+    function render() {
+      const lost = state.damage >= CONFIG.maxDamage;
+      document.getElementById('app').classList.toggle('lost', lost);
+      document.getElementById('lostText').textContent = lost ? '敗北' : '';
+      document.getElementById('turnText').textContent = `第 ${state.turn} 回合`;
+      document.getElementById('damageValue').textContent = state.damage;
+      const total = totalOf(state); // 總容量
+      document.getElementById('leaderValue').textContent = state.leader;
+      document.getElementById('totalValue').textContent = total;
+      // 可用容量顯示成「剩餘 / 總容量」
+      document.getElementById('availableValue').innerHTML = `${state.available}<small> / ${total}</small>`;
+      document.getElementById('formulaText').textContent =
+        `Leader ${state.leader} ＋ 基礎 ${CONFIG.baseCapacity} ＋ 傷害 ${state.damage} ＝ ${total}`;
+      pipsEl.querySelectorAll('.pip').forEach((pip, i) => pip.classList.toggle('on', i < state.damage));
+      slotsEl.querySelectorAll('.slot').forEach((btn, i) => {
+        const used = state.slotsUsed[i];
+        btn.classList.toggle('used', used);
+        btn.innerHTML = `<b>格子 ${i + 1}</b>${used ? '已部署' : '可部署'}`;
+      });
+    }
+
+    // 傷害、容量的 +/− 按鈕（數值不會低於 0）
+    document.querySelectorAll('button[data-action]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const field = btn.dataset.action;
+        const next = Math.max(0, state[field] + Number(btn.dataset.delta));
+        if (next === state[field]) return; // 沒變化就不記錄
+        remember();
+        const diff = next - state[field];
+        state[field] = next;
+        // 總容量變多（或變少）時，可用容量同步增減，最低為 0
+        if (field === 'damage' || field === 'leader') {
+          state.available = Math.max(0, state.available + diff);
+        }
+        commit();
+      });
+    });
+
+    // 角色格子：點一下切換已部署／可部署
+    slotsEl.addEventListener('click', e => {
+      const btn = e.target.closest('.slot');
+      if (!btn) return;
+      remember();
+      const i = Number(btn.dataset.index);
+      state.slotsUsed[i] = !state.slotsUsed[i];
+      commit();
+    });
+
+    // 下一回合：回合數 +1、Leader 等級 +1、可用容量補滿、所有格子恢復可部署
+    document.getElementById('nextTurnBtn').addEventListener('click', () => {
+      remember();
+      state.turn += 1;
+      state.leader += CONFIG.leaderPerTurn;
+      state.available = totalOf(state);
+      state.slotsUsed = Array(CONFIG.slotCount).fill(false);
+      commit();
+      showToast(`第 ${state.turn} 回合`);
+    });
+
+    // 一鍵重置：不跳確認框，按錯可以用「復原」救回來
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      remember();
+      state = freshState();
+      commit();
+      showToast('已重置，按「復原」可以救回');
+    });
+
+    // 復原上一步
+    document.getElementById('undoBtn').addEventListener('click', () => {
+      if (!history.length) return;
+      state = JSON.parse(history.pop());
+      saveState();
+      render();
+    });
+
+    // 底部短暫提示
+    let toastTimer;
+    function showToast(text) {
+      const t = document.getElementById('toast');
+      t.textContent = text;
+      t.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove('show'), 1500);
+    }
+
+    // 對局中保持螢幕不熄滅（需要 https，GitHub Pages 符合；不支援的瀏覽器會略過）
+    async function keepScreenOn() {
+      try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); }
+      catch (e) { /* 不支援或被拒絕就算了 */ }
+    }
+    keepScreenOn();
+    // 切到別的 App 再回來時要重新申請
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') keepScreenOn();
+    });
+
+    render();
+  </script>
+</body>
+</html>

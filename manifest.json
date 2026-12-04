@@ -1,0 +1,9 @@
+{
+  "name": "NIVEL Arena 計數器",
+  "short_name": "NIVEL計數器",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#111318",
+  "theme_color": "#111318"
+}
